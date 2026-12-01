@@ -4,6 +4,12 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
+- feat: **Clearer amounts on the Transactions page.** Money in is green with a
+  `+`, spending has a `−`, and transfers are muted with no sign.
+- fix: **Split transactions show the full amount.** Transactions with several
+  expense lines (e.g. fuel + car wash + registration) now show their sum on the
+  Transactions page and in the search total, not just the first line.
+
 ## [1.12] - 2026-11-11
 
 Undo the last save, a banner when the server is down, a launch screen, and small fixes.

@@ -1,4 +1,4 @@
-import type { Amount } from '../types';
+import type { Amount, Posting } from '../types';
 
 export function extractAmount(amounts?: Amount[]): { val: number; commodity: string } {
 	if (!amounts || amounts.length === 0) return { val: 0, commodity: '$' };
@@ -9,6 +9,18 @@ export function extractAmount(amounts?: Amount[]): { val: number; commodity: str
 			  Math.pow(10, a.aquantity.decimalPlaces || 0)
 			: parseFloat(String(a.aquantity)) || 0;
 	return { val, commodity: a.acommodity || '$' };
+}
+
+const rootOf = (p: Posting) => (p.paccount || '').split(':')[0];
+
+/** What a txn row shows: expense lines summed, else income lines, else the first line (transfers). */
+export function txnAmount(postings: Posting[]): { val: number; commodity: string } {
+	const lines = ['expenses', 'income']
+		.map(root => postings.filter(p => rootOf(p) === root))
+		.find(group => group.length > 0);
+	if (!lines) return extractAmount(postings[0]?.pamount);
+	const parts = lines.map(p => extractAmount(p.pamount));
+	return { val: parts.reduce((sum, a) => sum + a.val, 0), commodity: parts[0].commodity };
 }
 
 export function fmtAmount(num: number, commodity = '$'): string {

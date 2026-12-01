@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useMemo } from 'react';
-import { extractAmount, fmtAmount, amountClass, currentMonth } from '../../utils/format';
+import { extractAmount, txnAmount, fmtAmount, amountClass, currentMonth } from '../../utils/format';
 import type { Posting, Transaction } from '../../types';
 import MaskedAmount from '../MaskedAmount';
 import { CloseIcon } from '../Icons';
@@ -170,7 +170,7 @@ export default function TransactionsView({ data, accounts, isActive, onTxnClick 
 		let sum = 0;
 		let commodity = '$';
 		for (const txn of searchResults) {
-			const { val, commodity: com } = extractAmount(txn.tpostings?.[0]?.pamount);
+			const { val, commodity: com } = txnAmount(txn.tpostings || []);
 			sum += val;
 			commodity = com || commodity;
 		}
@@ -373,7 +373,7 @@ function TxnList({
 			{txns.map((txn, i) => {
 				const desc = txn.tdescription || txn.tpayee || '—';
 				const postings = txn.tpostings || [];
-				const { val, commodity } = extractAmount(postings[0]?.pamount);
+				const { val, commodity } = txnAmount(postings);
 				const accountNames = postings.map(p => p.paccount || '').filter(Boolean).join(' · ');
 				const isIncome = postings.some(p => (p.paccount || '').startsWith('income'));
 				const { sign, className } = KIND_STYLE[txnKind(postings)];

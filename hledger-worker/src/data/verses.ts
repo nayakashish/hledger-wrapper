@@ -132,4 +132,9 @@ export const verses: Verse[] = [
 		text: "And my God will supply every need of yours according to his riches in glory in Christ Jesus.",
 		reference: "Philippians 4:19 (ESV)",
 	},
+
+	{
+		text: "One gives freely, yet grows all the richer; another withholds what he should give, and only suffers want.",
+		reference: "Proverbs 11:24 (ESV)",
+	},
 ];

@@ -275,9 +275,10 @@ These are the server paths. The Worker proxies them as `/api/...`.
 | `GET` | `/balance` | All account balances |
 | `GET` | `/is` | Income statement |
 | `GET` | `/monthly` | Monthly breakdown (depth 2) |
-| `GET` | `/transactions` | `?month=YYYY-MM` |
+| `GET` | `/journal-span` | First and last transaction dates, the reference date, and whether the journal is live |
+| `GET` | `/transactions` | `?month=YYYY-MM`; defaults to the reference month |
 | `GET` | `/search` | `?q=<query>` full-text |
-| `GET` | `/daily-totals` | `?from_date=YYYY-MM-DD` — YTD activity for heatmap |
+| `GET` | `/daily-totals` | `?from_date=&to_date=` (YYYY-MM-DD, inclusive) — activity for the heatmap |
 | `POST` | `/add` | Append transaction, commit, push; returns `commit` |
 | `POST` | `/undo` | `{commit}` reverts that save if nothing was written since |
 | `GET` | `/accounts` | Account list (autocomplete) |

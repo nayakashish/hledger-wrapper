@@ -95,12 +95,12 @@ sequenceDiagram
     API-->>W: {raw: "..."}
     W-->>User: balance view rendered
 
-    User->>W: GET /api/daily-totals?from_date=YYYY-01-01
+    User->>W: GET /api/daily-totals?from_date=YYYY-01-01&to_date=YYYY-MM-DD
     W->>API: GET /daily-totals (+ auth headers)
-    API->>H: hledger print --output-format json -p YYYY-01-01..today
+    API->>H: hledger print --output-format json -p YYYY-01-01..to_date+1
     H-->>API: transaction list
     API-->>W: [{date, count, total}, ...]
-    W-->>User: YTD heatmap rendered
+    W-->>User: heatmap rendered for the journal's dates
 ```
 
 ---

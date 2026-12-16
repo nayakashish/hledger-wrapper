@@ -26,6 +26,7 @@ api/
 │       ├── health.py              # /health /version
 │       ├── reports.py              # /balance /is /monthly /monthly-detail
 │       │                           #   /transactions /search /accounts /daily-totals
+│       │                           #   /journal-span
 │       ├── journal.py               # /add /undo /descriptions /lookup /sync
 │       ├── journals.py               # /journals and /journals/select*
 │       ├── presets.py                 # /presets

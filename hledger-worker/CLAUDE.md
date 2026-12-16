@@ -56,9 +56,11 @@ hledger-worker/
         ├── styles/
         │   └── global.css
         ├── context/
-        │   └── PrivacyContext.tsx
+        │   ├── PrivacyContext.tsx
+        │   └── JournalSpanContext.tsx ← the viewed journal's dates (reference month, month list)
         ├── utils/
         │   ├── format.ts  ← fmtAmount, amountClass, extractAmount
+        │   ├── journalSpan.ts ← /api/journal-span → month list, chart months, heatmap range
         │   ├── api.ts     ← fetch helpers (apiGet, apiPost, apiDelete, loadRawEndpoint)
         │   └── serverHealth.ts ← watches /api/* responses to tell when the server is down
         ├── hooks/
@@ -139,7 +141,8 @@ unchanged by that structure.
 | `/api/balance` | GET | Account balances (JSON) |
 | `/api/is` | GET | Income statement |
 | `/api/monthly` | GET | Monthly breakdown |
-| `/api/transactions` | GET | `?month=YYYY-MM` |
+| `/api/journal-span` | GET | First/last transaction dates, the reference date views use as "now", and `live` (see below) |
+| `/api/transactions` | GET | `?month=YYYY-MM`; defaults to the reference month |
 | `/api/search` | GET | `?q=<query>` full-text search |
 | `/api/add` | POST | Append transaction to journal; returns the `commit` for `/api/undo` |
 | `/api/undo` | POST | `{commit}` reverts that save if it is still the latest commit, else 409; `inbox: true` when an inbox post went back to the inbox |
@@ -157,7 +160,7 @@ unchanged by that structure.
 | `/api/version` | GET | App version + code-repo commit/branch this server is running (shown in Settings) |
 | `/api/presets` | GET | Add-transaction presets with accounts/titles resolved from journal history (see `docs/add-presets.md`) |
 | `/api/monthly-detail` | GET | Monthly breakdown with transaction drilldown |
-| `/api/daily-totals` | GET | `?from_date=YYYY-MM-DD` per-day counts/totals (heatmap) |
+| `/api/daily-totals` | GET | `?from_date=&to_date=` (inclusive) per-day counts/totals (heatmap) |
 | `/api/inbox` | GET | Pending inbox items + live journal match |
 | `/api/inbox/count` | GET | Pending count + `active_journal` (header icon; the latter doubles as the multi-device reconcile signal) |
 | `/api/inbox/ingest` | POST | Stage a bank alert (called by the email handler); targets `inbox_journal`, independent of the active journal |
@@ -194,6 +197,13 @@ A journal is a self-contained folder under `JOURNAL_DIR`
   it stays in Gmail until you set one and re-forward it. The demo journal can
   never be the ingest target. See `docs/transaction-inbox.md` for the full
   rationale.
+- **Views follow the journal's dates, not the device's.** `/api/journal-span`
+  gives a reference date: today while today falls between the first entry and
+  the end of the last entry's year (the journal is *live*), otherwise the last
+  entry's date. `context/JournalSpanContext.tsx` turns it into the month list,
+  chart months and heatmap range (`utils/journalSpan.ts`), so a past-year or
+  multi-year journal opens on its own last month. A finished journal hides the
+  Spending Pace card and recaps its last month.
 
 ## Coding Standards
 

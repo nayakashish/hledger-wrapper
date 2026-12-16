@@ -9,6 +9,8 @@ Notable changes to the project are documented here. I track versions to have a g
 - fix: **Split transactions show the full amount.** Transactions with several
   expense lines (e.g. fuel + car wash + registration) now show their sum on the
   Transactions page and in the search total, not just the first line.
+- fix: **Toasts swipe down only.** The toast no longer moves sideways or
+  diagonally; it stays centred and only a pull or flick down dismisses it.
 
 ## [1.12] - 2026-11-11
 

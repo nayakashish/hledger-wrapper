@@ -647,8 +647,8 @@ body.has-banner header {
 }
 
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-/* Toasts with an action take touches, so they can also be swiped away
-   (down or sideways) when they cover something. Plain toasts let taps
+/* Toasts with an action take touches, so they can also be swiped down
+   and away when they cover something. Plain toasts let taps
    through and need no gesture. */
 .toast.show.has-action {
   pointer-events: auto;

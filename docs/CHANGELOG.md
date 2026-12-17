@@ -4,8 +4,10 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
-- feat: **Year in review.** The Dashboard has a Month / Year toggle. Year
-  shows the year at a glance (income, spent, net saved, savings rate,
+- feat: **Year in review.** Swipe the Dashboard charts sideways to move
+  between the month and the year. Above them, the month and year are named
+  either side of the dots; tap either to switch. The month name is a picker,
+  so the month charts can show any past month. The year page shows the year at a glance (income, spent, net saved, savings rate,
   transactions), income and spending by month against their average, what
   was saved each month with a running total, and where the money went by
   category. A finished journal opens on Year; a journal spanning several

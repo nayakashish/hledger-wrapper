@@ -11,6 +11,16 @@ Notable changes to the project are documented here. I track versions to have a g
   Transactions page and in the search total, not just the first line.
 - fix: **Toasts swipe down only.** The toast no longer moves sideways or
   diagonally; it stays centred and only a pull or flick down dismisses it.
+- fix: **Past-year and multi-year journals work.** The Dashboard, Transactions
+  and Balance drill-down follow the viewed journal's dates instead of today's.
+  A finished journal opens on its last month, its charts and heatmap show that
+  year, and the month picker lists every month the journal has, across years.
+  The Spending Pace card is hidden for a finished journal. New
+  `GET /journal-span` endpoint.
+- fix: **Heatmap includes today.** The daily totals range ended the day
+  before the requested end date.
+- fix: **Switching journals no longer shows the old journal's months** in
+  Transactions or the Balance drill-down.
 
 ## [1.12] - 2026-11-11
 

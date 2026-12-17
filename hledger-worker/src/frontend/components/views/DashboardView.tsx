@@ -3,6 +3,7 @@ import { extractAmount, fmtAmount, amountClass, localDate } from '../../utils/fo
 import { loadRawEndpoint } from '../../utils/api';
 import MaskedAmount from '../MaskedAmount';
 import VerseCard from '../VerseCard';
+import { useJournalDates } from '../../context/JournalSpanContext';
 import { CloseIcon } from '../Icons';
 import type { DailyTotal, MonthlyData, Transaction } from '../../types';
 
@@ -22,20 +23,23 @@ const DOW_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 function Heatmap({
 	data,
+	start,
+	end,
 	onDayClick,
 	selectedDay,
 }: {
 	data: DailyTotal[];
+	start: string;
+	end: string;
 	onDayClick: (date: string) => void;
 	selectedDay: string | null;
 }) {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const byDate = new Map(data.map(d => [d.date, d]));
 
-	const today = new Date();
-	const startOfYear = new Date(today.getFullYear(), 0, 1);
+	const last = new Date(end + 'T00:00:00');
 	const days: { date: string; val: number }[] = [];
-	for (let d = new Date(startOfYear); d <= today; d.setDate(d.getDate() + 1)) {
+	for (let d = new Date(start + 'T00:00:00'); d <= last; d.setDate(d.getDate() + 1)) {
 		const ds = localDate(d);
 		const entry = byDate.get(ds);
 		days.push({ date: ds, val: entry ? entry.count : 0 });
@@ -171,17 +175,17 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 	const [dayLoading, setDayLoading] = useState(false);
 	const [monthlyDetail, setMonthlyDetail] = useState<MonthlyData | null>(null);
 	const [monthlyDetailError, setMonthlyDetailError] = useState(false);
+	const { heatmapStart, heatmapEnd } = useJournalDates();
 
 	const fetchDailyTotals = useCallback(async () => {
 		try {
-			const fromDate = `${new Date().getFullYear()}-01-01`;
-			const r = await fetch(`/api/daily-totals?from_date=${fromDate}`);
+			const r = await fetch(`/api/daily-totals?from_date=${heatmapStart}&to_date=${heatmapEnd}`);
 			if (!r.ok) { setDailyError(true); return; }
 			setDailyTotals(await r.json() as DailyTotal[]);
 		} catch {
 			setDailyError(true);
 		}
-	}, []);
+	}, [heatmapStart, heatmapEnd]);
 
 	const fetchMonthlyDetail = useCallback(async () => {
 		try {
@@ -248,7 +252,7 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 				<div className="state-msg" style={{ fontSize: 12 }}>Loading heatmap…</div>
 			) : (
 				<>
-					<Heatmap data={dailyTotals} onDayClick={handleDayClick} selectedDay={selectedDay} />
+					<Heatmap data={dailyTotals} start={heatmapStart} end={heatmapEnd} onDayClick={handleDayClick} selectedDay={selectedDay} />
 					{selectedDay && (
 						<DayDetail
 							date={selectedDay}

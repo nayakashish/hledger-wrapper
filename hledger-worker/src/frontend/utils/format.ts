@@ -41,11 +41,6 @@ export function localDate(d: Date = new Date()): string {
 	return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-export function currentMonth(): string {
-	const now = new Date();
-	return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-}
-
 export function formatSyncTime(isoString: string): string {
 	const dt = new Date(isoString);
 	const time = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });

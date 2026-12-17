@@ -6,6 +6,7 @@ import {
 import { extractAmount } from '../../utils/format';
 import { usePrivacy } from '../../context/PrivacyContext';
 import MaskedAmount from '../MaskedAmount';
+import { useJournalDates } from '../../context/JournalSpanContext';
 import type { DailyTotal, MonthlyData } from '../../types';
 
 // The dashboard's charts, split out of DashboardView so recharts (about half
@@ -28,15 +29,6 @@ const TOOLTIP_STYLE = {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function ytdMonths(): string[] {
-	const months: string[] = [];
-	const now = new Date();
-	for (let m = 0; m <= now.getMonth(); m++) {
-		months.push(`${now.getFullYear()}-${String(m + 1).padStart(2, '0')}`);
-	}
-	return months;
-}
-
 function shortMonth(ym: string): string {
 	return new Date(ym + '-01T00:00:00').toLocaleDateString('en-CA', { month: 'short' });
 }
@@ -56,8 +48,7 @@ interface ChartPoint {
 	net: number;
 }
 
-function buildYtdChartData(monthly: MonthlyData | null): ChartPoint[] {
-	const months = ytdMonths();
+function buildYtdChartData(monthly: MonthlyData | null, months: string[]): ChartPoint[] {
 	const income: Record<string, number> = {};
 	const expenses: Record<string, number> = {};
 
@@ -518,24 +509,30 @@ function EndOfMonthRecap({
 	chartData,
 	monthly,
 	dailyTotals,
+	isLive,
 }: {
 	chartData: ChartPoint[];
 	monthly: MonthlyData;
 	dailyTotals: DailyTotal[] | null;
+	isLive: boolean;
 }) {
 	const { privacyMode } = usePrivacy();
 	const today = new Date();
 	const dayOfMonth = today.getDate();
 	const currentYm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
-	const reportYm = (dayOfMonth <= 21 && chartData.length >= 2)
-		? chartData[chartData.length - 2].ym
-		: currentYm;
+	// A finished journal recaps its last month; the live one keeps the
+	// last-month-until-the-21st rule.
+	const reportYm = !isLive
+		? chartData[chartData.length - 1]?.ym
+		: (dayOfMonth <= 21 && chartData.length >= 2)
+			? chartData[chartData.length - 2].ym
+			: currentYm;
 
 	const reportData = chartData.find(d => d.ym === reportYm);
 	if (!reportData) return null;
 
-	const isCurrentMonth = reportYm === currentYm;
+	const isCurrentMonth = isLive && reportYm === currentYm;
 	const monthName = new Date(reportYm + '-01T00:00:00').toLocaleDateString('en-CA', { month: 'long' });
 	const heading = isCurrentMonth ? `${monthName} so far` : `${monthName} Recap`;
 
@@ -625,14 +622,14 @@ export default function DashboardCharts({
 	monthlyDetail: MonthlyData | null;
 	dailyTotals: DailyTotal[] | null;
 }) {
-	const ytdMonthsList = useMemo(ytdMonths, []);
-	const chartData = useMemo(() => buildYtdChartData(monthly), [monthly]);
+	const { chartMonths: ytdMonthsList, isLive } = useJournalDates();
+	const chartData = useMemo(() => buildYtdChartData(monthly, ytdMonthsList), [monthly, ytdMonthsList]);
 
 	return (
 		<>
 			<SpendingChart chartData={chartData} />
-			<SpendingPaceCard chartData={chartData} />
-			<EndOfMonthRecap chartData={chartData} monthly={monthly} dailyTotals={dailyTotals} />
+			{isLive && <SpendingPaceCard chartData={chartData} />}
+			<EndOfMonthRecap chartData={chartData} monthly={monthly} dailyTotals={dailyTotals} isLive={isLive} />
 			{monthlyDetail && (
 				<CategoryComparisonChart monthlyDetail={monthlyDetail} ytdMonthsList={ytdMonthsList} />
 			)}

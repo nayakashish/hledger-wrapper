@@ -1,4 +1,5 @@
 import json
+from datetime import date, timedelta
 
 from conftest import make_txn
 
@@ -28,10 +29,23 @@ def test_monthly_detail_no_depth_limit(client, auth, fake_hledger):
     assert "--depth" not in fake_hledger.calls[0]
 
 
-def test_transactions_default_month_is_current(client, auth, fake_hledger):
+def test_transactions_default_month_is_current_for_live_journal(client, auth, fake_hledger):
     fake_hledger.set_txns([])
     resp = client.get("/transactions", headers=auth)
     assert resp.status_code == 200
+    today = date.today()
+    date_filter = fake_hledger.calls[-1][fake_hledger.calls[-1].index("-p") + 1]
+    assert date_filter.startswith(f"{today.year}-{today.month:02d}-01..")
+
+
+def test_transactions_default_month_is_last_month_of_finished_journal(client, auth, fake_hledger):
+    fake_hledger.set_txns([
+        make_txn("2020-02-10", "Rent", [("expenses:housing", 1000), ("assets:chequing", -1000)]),
+        make_txn("2020-11-20", "Coffee", [("expenses:food", 5), ("assets:chequing", -5)]),
+    ])
+    client.get("/transactions", headers=auth)
+    date_filter = fake_hledger.calls[-1][fake_hledger.calls[-1].index("-p") + 1]
+    assert date_filter == "2020-11-01..2020-12-01"
 
 
 def test_transactions_explicit_month(client, auth, fake_hledger):
@@ -196,12 +210,36 @@ def test_daily_totals_aggregates_counts_and_totals(client, auth, fake_hledger):
     assert result == [{"date": "2026-01-05", "count": 2, "total": 16.0}]
 
 
-def test_daily_totals_default_from_date_is_jan_1(client, auth, fake_hledger):
+def test_daily_totals_default_range_is_jan_1_to_today_inclusive(client, auth, fake_hledger):
     fake_hledger.set_txns([])
     resp = client.get("/daily-totals", headers=auth)
     assert resp.status_code == 200
+    today = date.today()
+    date_filter = fake_hledger.calls[-1][fake_hledger.calls[-1].index("-p") + 1]
+    assert date_filter == f"{today.year}-01-01..{(today + timedelta(days=1)).isoformat()}"
+
+
+def test_daily_totals_default_range_for_finished_journal(client, auth, fake_hledger):
+    fake_hledger.set_txns([make_txn("2020-06-15", "Coffee", [("expenses:food", 5), ("assets:chequing", -5)])])
+    client.get("/daily-totals", headers=auth)
+    date_filter = fake_hledger.calls[-1][fake_hledger.calls[-1].index("-p") + 1]
+    assert date_filter == "2020-01-01..2020-06-16"
+
+
+def test_daily_totals_explicit_range_includes_end_date(client, auth, fake_hledger):
+    fake_hledger.set_txns([])
+    client.get("/daily-totals", params={"from_date": "2024-01-01", "to_date": "2025-12-31"}, headers=auth)
+    assert len(fake_hledger.calls) == 1  # no span lookup when both ends are given
     date_filter = fake_hledger.calls[0][fake_hledger.calls[0].index("-p") + 1]
-    assert date_filter.startswith(f"{date_filter[:4]}-01-01..")
+    assert date_filter == "2024-01-01..2026-01-01"
+
+
+def test_daily_totals_malformed_to_date_falls_back_to_default(client, auth, fake_hledger):
+    fake_hledger.set_txns([])
+    resp = client.get("/daily-totals", params={"from_date": "2024-01-01", "to_date": "nope"}, headers=auth)
+    assert resp.status_code == 200
+    date_filter = fake_hledger.calls[-1][fake_hledger.calls[-1].index("-p") + 1]
+    assert date_filter == f"2024-01-01..{(date.today() + timedelta(days=1)).isoformat()}"
 
 
 def test_daily_totals_malformed_hledger_output_returns_empty_list(client, auth, fake_hledger):
@@ -209,3 +247,60 @@ def test_daily_totals_malformed_hledger_output_returns_empty_list(client, auth, 
     resp = client.get("/daily-totals", headers=auth)
     assert resp.status_code == 200
     assert resp.json() == []
+
+
+def test_journal_span_live_journal(client, auth, fake_hledger):
+    today = date.today()
+    fake_hledger.set_txns([
+        make_txn(f"{today.year}-01-01", "Opening", [("assets:chequing", 100), ("equity:opening", -100)]),
+        make_txn(today.isoformat(), "Coffee", [("expenses:food", 5), ("assets:chequing", -5)]),
+    ])
+    resp = client.get("/journal-span", headers=auth)
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "first": f"{today.year}-01-01",
+        "last": today.isoformat(),
+        "ref_date": today.isoformat(),
+        "live": True,
+    }
+
+
+def test_journal_span_finished_journal_uses_last_date(client, auth, fake_hledger):
+    fake_hledger.set_txns([
+        make_txn("2020-12-30", "Late", [("expenses:food", 5), ("assets:chequing", -5)]),
+        make_txn("2020-01-03", "Early", [("expenses:food", 5), ("assets:chequing", -5)]),
+    ])
+    resp = client.get("/journal-span", headers=auth)
+    assert resp.json() == {"first": "2020-01-03", "last": "2020-12-30", "ref_date": "2020-12-30", "live": False}
+
+
+def test_journal_span_empty_journal_falls_back_to_today(client, auth, fake_hledger):
+    fake_hledger.set_txns([])
+    resp = client.get("/journal-span", headers=auth)
+    assert resp.json() == {"first": None, "last": None, "ref_date": date.today().isoformat(), "live": True}
+
+
+def test_journal_span_malformed_hledger_output_falls_back_to_today(client, auth, fake_hledger):
+    fake_hledger.output = "not valid json"
+    resp = client.get("/journal-span", headers=auth)
+    assert resp.status_code == 200
+    assert resp.json()["first"] is None
+    assert resp.json()["live"] is True
+
+
+def test_journal_span_without_credentials_403(client, fake_hledger):
+    resp = client.get("/journal-span")
+    assert resp.status_code == 403
+
+
+def test_reference_date_rule():
+    from app.routers.reports import _reference_date
+    first, last = date(2026, 1, 2), date(2026, 11, 28)
+    # Early in a month with no entries yet: still live.
+    assert _reference_date(first, last, date(2026, 12, 2)) == (date(2026, 12, 2), True)
+    # The next year: finished, viewed as of its last entry.
+    assert _reference_date(first, last, date(2027, 1, 5)) == (last, False)
+    # Before the journal starts (a new year's journal made early): not live.
+    assert _reference_date(first, last, date(2025, 12, 20)) == (last, False)
+    # A journal spanning several years is live through its last year.
+    assert _reference_date(date(2024, 1, 1), last, date(2026, 6, 1)) == (date(2026, 6, 1), True)

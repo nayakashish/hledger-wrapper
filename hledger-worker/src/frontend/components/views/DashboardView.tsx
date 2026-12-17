@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import { extractAmount, fmtAmount, amountClass, localDate } from '../../utils/format';
 import { loadRawEndpoint } from '../../utils/api';
 import MaskedAmount from '../MaskedAmount';
 import VerseCard from '../VerseCard';
 import { useJournalDates } from '../../context/JournalSpanContext';
+import SwipePages from './SwipePages';
+import DashboardPeriodHeader from './DashboardPeriodHeader';
 import { CloseIcon } from '../Icons';
 import type { DailyTotal, MonthlyData, Transaction } from '../../types';
 
@@ -188,7 +190,21 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 	const [dayLoading, setDayLoading] = useState(false);
 	const [monthlyDetail, setMonthlyDetail] = useState<MonthlyData | null>(null);
 	const [monthlyDetailError, setMonthlyDetailError] = useState(false);
-	const { heatmapStart, heatmapEnd, isLive } = useJournalDates();
+	const { heatmapStart, heatmapEnd, isLive, months, refMonth } = useJournalDates();
+	const pickableMonths = useMemo(() => months.filter(m => m <= refMonth).reverse(), [months, refMonth]);
+	const [month, setMonth] = useState(refMonth);
+	const [year, setYear] = useState(refMonth.slice(0, 4));
+
+	// A sync or journal switch can move the reference month: start from it again.
+	useEffect(() => {
+		setMonth(refMonth);
+		setYear(refMonth.slice(0, 4));
+	}, [refMonth]);
+
+	const pickMonth = (next: string) => {
+		setMonth(next);
+		setYear(next.slice(0, 4));
+	};
 	const [mode, setMode] = useState<DashMode>(() => (isLive ? savedLiveMode() : 'year'));
 
 	useEffect(() => {
@@ -299,19 +315,36 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 				<div className="state-msg">Tap sync to load chart data.</div>
 			) : (
 				<>
-					<div className="dash-mode-row">
-						<div className="dash-compare-toggle">
-							<button className={mode === 'month' ? 'active' : ''} onClick={() => pickMode('month')}>Month</button>
-							<button className={mode === 'year' ? 'active' : ''} onClick={() => pickMode('year')}>Year</button>
-						</div>
-					</div>
-					<Suspense fallback={<div className="state-msg">Loading charts…</div>}>
-						{mode === 'year' ? (
-							<YearReview monthly={monthly} dailyTotals={dailyTotals} />
-						) : (
-							<DashboardCharts monthly={monthly} monthlyDetail={monthlyDetail} dailyTotals={dailyTotals} />
+					<SwipePages
+						keys={['month', 'year']}
+						index={mode === 'year' ? 1 : 0}
+						onIndexChange={i => pickMode(i === 1 ? 'year' : 'month')}
+						renderHeader={(shown, go) => (
+							<DashboardPeriodHeader
+								shown={shown}
+								go={go}
+								month={month}
+								months={pickableMonths}
+								onMonthChange={pickMonth}
+								year={year}
+							/>
 						)}
-					</Suspense>
+						pages={[
+							<Suspense key="month" fallback={<div className="state-msg">Loading charts…</div>}>
+								<DashboardCharts monthly={monthly} monthlyDetail={monthlyDetail} dailyTotals={dailyTotals} month={month} />
+							</Suspense>,
+							<Suspense key="year" fallback={<div className="state-msg">Loading charts…</div>}>
+								<YearReview monthly={monthly} dailyTotals={dailyTotals} year={year} onYearChange={setYear} />
+							</Suspense>,
+						]}
+					/>
+					<div className="view-footer">
+						{mode === 'year' ? (
+							<>Data shown via <code>hledger balance --monthly</code>, totalled for the year. A month still running counts so far and is left out of averages. Swipe back for the month.</>
+						) : (
+							<>Data shown via <code>hledger balance --monthly</code>. Pick a month above, tap a heatmap day for its transactions, or swipe for the year.</>
+						)}
+					</div>
 				</>
 			)}
 		</div>

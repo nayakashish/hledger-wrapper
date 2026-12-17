@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useJournalDates } from '../../../context/JournalSpanContext';
 import {
 	buildMonthPoints, categoryTotals, transactionCount, yearsOf, yearTotals,
@@ -16,15 +16,16 @@ import WhereMoneyWentCard from './WhereMoneyWentCard';
 interface Props {
 	monthly: MonthlyData;
 	dailyTotals: DailyTotal[] | null;
+	year: string;
+	onYearChange: (year: string) => void;
 }
 
-export default function YearReview({ monthly, dailyTotals }: Props) {
+export default function YearReview({ monthly, dailyTotals, year: picked, onYearChange }: Props) {
 	const { months, refMonth, isLive } = useJournalDates();
 	const refYear = refMonth.slice(0, 4);
 	const pastMonths = useMemo(() => months.filter(m => m <= refMonth), [months, refMonth]);
 	const years = useMemo(() => yearsOf(pastMonths), [pastMonths]);
 
-	const [picked, setPicked] = useState(refYear);
 	// A journal switch can leave a year the new journal doesn't have.
 	const year = years.includes(picked) ? picked : refYear;
 	const partial = isLive && year === refYear;
@@ -38,7 +39,7 @@ export default function YearReview({ monthly, dailyTotals }: Props) {
 			{years.length > 1 && (
 				<div className="cat-picker">
 					{[...years].reverse().map(y => (
-						<button key={y} className={`cat-pill${y === year ? ' active' : ''}`} onClick={() => setPicked(y)}>
+						<button key={y} className={`cat-pill${y === year ? ' active' : ''}`} onClick={() => onYearChange(y)}>
 							{y}
 						</button>
 					))}

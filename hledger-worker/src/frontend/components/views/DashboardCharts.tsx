@@ -10,6 +10,7 @@ import { TEAL, CORAL, TEAL_PALETTE, DARK_TEAL, TOOLTIP_STYLE } from './chartThem
 import { usePrivacy } from '../../context/PrivacyContext';
 import MaskedAmount from '../MaskedAmount';
 import { useJournalDates } from '../../context/JournalSpanContext';
+import { monthRange } from '../../utils/journalSpan';
 import type { DailyTotal, MonthlyData } from '../../types';
 
 // The dashboard's charts, split out of DashboardView so recharts (about half
@@ -553,19 +554,25 @@ export default function DashboardCharts({
 	monthly,
 	monthlyDetail,
 	dailyTotals,
+	month,
 }: {
 	monthly: MonthlyData;
 	monthlyDetail: MonthlyData | null;
 	dailyTotals: DailyTotal[] | null;
+	/** The month on show (YYYY-MM); the charts run from January of its year to it. */
+	month: string;
 }) {
-	const { chartMonths: ytdMonthsList, isLive } = useJournalDates();
+	const { isLive, refMonth } = useJournalDates();
+	const ytdMonthsList = useMemo(() => monthRange(`${month.slice(0, 4)}-01`, month), [month]);
 	const chartData = useMemo(() => buildMonthPoints(monthly, ytdMonthsList), [monthly, ytdMonthsList]);
+	// "So far" cards only make sense for the month that is still running.
+	const current = isLive && month === refMonth;
 
 	return (
 		<>
 			<SpendingChart chartData={chartData} />
-			{isLive && <SpendingPaceCard chartData={chartData} />}
-			<EndOfMonthRecap chartData={chartData} monthly={monthly} dailyTotals={dailyTotals} isLive={isLive} />
+			{current && <SpendingPaceCard chartData={chartData} />}
+			<EndOfMonthRecap chartData={chartData} monthly={monthly} dailyTotals={dailyTotals} isLive={current} />
 			{monthlyDetail && (
 				<CategoryComparisonChart monthlyDetail={monthlyDetail} ytdMonthsList={ytdMonthsList} />
 			)}

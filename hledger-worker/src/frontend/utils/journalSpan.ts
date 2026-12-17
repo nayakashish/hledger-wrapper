@@ -14,8 +14,6 @@ export interface JournalDates {
 	isLive: boolean;
 	/** Every month from the first entry to the last (or today, if later), oldest first. */
 	months: string[];
-	/** January of the reference year through the reference month. */
-	chartMonths: string[];
 	heatmapStart: string;
 	heatmapEnd: string;
 }
@@ -49,7 +47,6 @@ export function journalDates(span: JournalSpan | null | undefined, today: string
 		refMonth,
 		isLive,
 		months: monthRange(first.slice(0, 7), last.slice(0, 7)),
-		chartMonths: monthRange(`${refYear}-01`, refMonth),
 		heatmapStart: `${first.slice(0, 4)}-01-01`,
 		heatmapEnd: isLive ? refDate : `${refYear}-12-31`,
 	};

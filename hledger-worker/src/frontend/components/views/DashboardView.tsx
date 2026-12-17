@@ -9,6 +9,19 @@ import type { DailyTotal, MonthlyData, Transaction } from '../../types';
 
 // recharts is about half the bundle and nothing above the fold needs it.
 const DashboardCharts = lazy(() => import('./DashboardCharts'));
+const YearReview = lazy(() => import('./yearReview/YearReview'));
+
+type DashMode = 'month' | 'year';
+// Only the live journal's choice is remembered; a finished one always opens on Year.
+const DASH_MODE_KEY = 'hledger_dashboard_mode';
+
+function savedLiveMode(): DashMode {
+	try {
+		return localStorage.getItem(DASH_MODE_KEY) === 'year' ? 'year' : 'month';
+	} catch {
+		return 'month';
+	}
+}
 
 interface Props {
 	isActive: boolean;
@@ -175,7 +188,22 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 	const [dayLoading, setDayLoading] = useState(false);
 	const [monthlyDetail, setMonthlyDetail] = useState<MonthlyData | null>(null);
 	const [monthlyDetailError, setMonthlyDetailError] = useState(false);
-	const { heatmapStart, heatmapEnd } = useJournalDates();
+	const { heatmapStart, heatmapEnd, isLive } = useJournalDates();
+	const [mode, setMode] = useState<DashMode>(() => (isLive ? savedLiveMode() : 'year'));
+
+	useEffect(() => {
+		setMode(isLive ? savedLiveMode() : 'year');
+	}, [isLive]);
+
+	const pickMode = (next: DashMode) => {
+		setMode(next);
+		if (!isLive) return;
+		try {
+			localStorage.setItem(DASH_MODE_KEY, next);
+		} catch {
+			// ignore
+		}
+	};
 
 	const fetchDailyTotals = useCallback(async () => {
 		try {
@@ -270,9 +298,21 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 			{!monthly ? (
 				<div className="state-msg">Tap sync to load chart data.</div>
 			) : (
-				<Suspense fallback={<div className="state-msg">Loading charts…</div>}>
-					<DashboardCharts monthly={monthly} monthlyDetail={monthlyDetail} dailyTotals={dailyTotals} />
-				</Suspense>
+				<>
+					<div className="dash-mode-row">
+						<div className="dash-compare-toggle">
+							<button className={mode === 'month' ? 'active' : ''} onClick={() => pickMode('month')}>Month</button>
+							<button className={mode === 'year' ? 'active' : ''} onClick={() => pickMode('year')}>Year</button>
+						</div>
+					</div>
+					<Suspense fallback={<div className="state-msg">Loading charts…</div>}>
+						{mode === 'year' ? (
+							<YearReview monthly={monthly} dailyTotals={dailyTotals} />
+						) : (
+							<DashboardCharts monthly={monthly} monthlyDetail={monthlyDetail} dailyTotals={dailyTotals} />
+						)}
+					</Suspense>
+				</>
 			)}
 		</div>
 	);

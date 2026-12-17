@@ -1143,6 +1143,39 @@ body.has-banner header {
   color: #fff;
 }
 
+/* ── Dashboard Month / Year toggle and year review ── */
+.dash-mode-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.year-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px 12px;
+}
+.year-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.year-stat-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.year-stat-value {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.share-amount {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  min-width: 64px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
 /* ── Verse card ── */
 .verse-card { position: relative; }
 .verse-cycle-btn {

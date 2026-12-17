@@ -30,6 +30,17 @@ export function fmtAmount(num: number, commodity = '$'): string {
 	return num < 0 ? `-${formatted}` : formatted;
 }
 
+/** "Jan" for "2026-01". */
+export function shortMonth(ym: string): string {
+	return new Date(ym + '-01T00:00:00').toLocaleDateString('en-CA', { month: 'short' });
+}
+
+/** Compact axis label: 1.2k, 950. */
+export function fmtK(v: number): string {
+	if (Math.abs(v) >= 1000) return (v / 1000).toFixed(1) + 'k';
+	return String(Math.round(v));
+}
+
 export function amountClass(num: number): string {
 	if (num > 0) return 'amount-positive';
 	if (num < 0) return 'amount-negative';

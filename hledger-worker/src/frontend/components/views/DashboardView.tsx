@@ -1,14 +1,29 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import { extractAmount, fmtAmount, amountClass, localDate } from '../../utils/format';
 import { loadRawEndpoint } from '../../utils/api';
 import MaskedAmount from '../MaskedAmount';
 import VerseCard from '../VerseCard';
 import { useJournalDates } from '../../context/JournalSpanContext';
+import SwipePages from './SwipePages';
+import DashboardPeriodHeader from './DashboardPeriodHeader';
 import { CloseIcon } from '../Icons';
 import type { DailyTotal, MonthlyData, Transaction } from '../../types';
 
 // recharts is about half the bundle and nothing above the fold needs it.
 const DashboardCharts = lazy(() => import('./DashboardCharts'));
+const YearReview = lazy(() => import('./yearReview/YearReview'));
+
+type DashMode = 'month' | 'year';
+// Only the live journal's choice is remembered; a finished one always opens on Year.
+const DASH_MODE_KEY = 'hledger_dashboard_mode';
+
+function savedLiveMode(): DashMode {
+	try {
+		return localStorage.getItem(DASH_MODE_KEY) === 'year' ? 'year' : 'month';
+	} catch {
+		return 'month';
+	}
+}
 
 interface Props {
 	isActive: boolean;
@@ -175,7 +190,36 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 	const [dayLoading, setDayLoading] = useState(false);
 	const [monthlyDetail, setMonthlyDetail] = useState<MonthlyData | null>(null);
 	const [monthlyDetailError, setMonthlyDetailError] = useState(false);
-	const { heatmapStart, heatmapEnd } = useJournalDates();
+	const { heatmapStart, heatmapEnd, isLive, months, refMonth } = useJournalDates();
+	const pickableMonths = useMemo(() => months.filter(m => m <= refMonth).reverse(), [months, refMonth]);
+	const [month, setMonth] = useState(refMonth);
+	const [year, setYear] = useState(refMonth.slice(0, 4));
+
+	// A sync or journal switch can move the reference month: start from it again.
+	useEffect(() => {
+		setMonth(refMonth);
+		setYear(refMonth.slice(0, 4));
+	}, [refMonth]);
+
+	const pickMonth = (next: string) => {
+		setMonth(next);
+		setYear(next.slice(0, 4));
+	};
+	const [mode, setMode] = useState<DashMode>(() => (isLive ? savedLiveMode() : 'year'));
+
+	useEffect(() => {
+		setMode(isLive ? savedLiveMode() : 'year');
+	}, [isLive]);
+
+	const pickMode = (next: DashMode) => {
+		setMode(next);
+		if (!isLive) return;
+		try {
+			localStorage.setItem(DASH_MODE_KEY, next);
+		} catch {
+			// ignore
+		}
+	};
 
 	const fetchDailyTotals = useCallback(async () => {
 		try {
@@ -270,9 +314,38 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 			{!monthly ? (
 				<div className="state-msg">Tap sync to load chart data.</div>
 			) : (
-				<Suspense fallback={<div className="state-msg">Loading charts…</div>}>
-					<DashboardCharts monthly={monthly} monthlyDetail={monthlyDetail} dailyTotals={dailyTotals} />
-				</Suspense>
+				<>
+					<SwipePages
+						keys={['month', 'year']}
+						index={mode === 'year' ? 1 : 0}
+						onIndexChange={i => pickMode(i === 1 ? 'year' : 'month')}
+						renderHeader={(shown, go) => (
+							<DashboardPeriodHeader
+								shown={shown}
+								go={go}
+								month={month}
+								months={pickableMonths}
+								onMonthChange={pickMonth}
+								year={year}
+							/>
+						)}
+						pages={[
+							<Suspense key="month" fallback={<div className="state-msg">Loading charts…</div>}>
+								<DashboardCharts monthly={monthly} monthlyDetail={monthlyDetail} dailyTotals={dailyTotals} month={month} />
+							</Suspense>,
+							<Suspense key="year" fallback={<div className="state-msg">Loading charts…</div>}>
+								<YearReview monthly={monthly} dailyTotals={dailyTotals} year={year} onYearChange={setYear} />
+							</Suspense>,
+						]}
+					/>
+					<div className="view-footer">
+						{mode === 'year' ? (
+							<>Data shown via <code>hledger balance --monthly</code>, totalled for the year. A month still running counts so far and is left out of averages. Swipe back for the month.</>
+						) : (
+							<>Data shown via <code>hledger balance --monthly</code>. Pick a month above, tap a heatmap day for its transactions, or swipe for the year.</>
+						)}
+					</div>
+				</>
 			)}
 		</div>
 	);

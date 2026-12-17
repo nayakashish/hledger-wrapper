@@ -61,6 +61,7 @@ hledger-worker/
         ├── utils/
         │   ├── format.ts  ← fmtAmount, amountClass, extractAmount
         │   ├── journalSpan.ts ← /api/journal-span → month list, chart months, heatmap range
+        │   ├── yearSummary.ts ← year totals, running savings, category shares (Year view)
         │   ├── api.ts     ← fetch helpers (apiGet, apiPost, apiDelete, loadRawEndpoint)
         │   └── serverHealth.ts ← watches /api/* responses to tell when the server is down
         ├── hooks/
@@ -78,7 +79,11 @@ hledger-worker/
             ├── Banners.tsx
             ├── views/
             │   ├── DashboardView.tsx
-            │   ├── DashboardCharts.tsx  (recharts charts, lazy-loaded by DashboardView)
+            │   ├── DashboardCharts.tsx  (Month view: recharts charts, lazy-loaded by DashboardView)
+            │   ├── chartTheme.ts        (chart colours and tooltip style shared by both views)
+            │   ├── yearReview/          (Year view: YearReview.tsx, lazy-loaded, plus one file per card)
+            │   ├── SwipePages.tsx       (swipeable Month / Year pages, native scroll snap)
+            │   ├── DashboardPeriodHeader.tsx (month picker · dots · year, above the pages)
             │   ├── ReportsView.tsx  (wraps BalanceView + MonthlyView + CoAView)
             │   ├── BalanceView.tsx
             │   ├── MonthlyView.tsx

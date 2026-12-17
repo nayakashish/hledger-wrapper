@@ -4,6 +4,12 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
+- feat: **Year in review.** The Dashboard has a Month / Year toggle. Year
+  shows the year at a glance (income, spent, net saved, savings rate,
+  transactions), income and spending by month against their average, what
+  was saved each month with a running total, and where the money went by
+  category. A finished journal opens on Year; a journal spanning several
+  years gets a year picker.
 - feat: **Clearer amounts on the Transactions page.** Money in is green with a
   `+`, spending has a `−`, and transfers are muted with no sign.
 - fix: **Split transactions show the full amount.** Transactions with several

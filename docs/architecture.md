@@ -251,6 +251,19 @@ or an unpushed local commit. This assumes single-writer — the journal repo has
 no other committer than this API — so the hard reset can't discard anyone
 else's work.
 
+**Checked writes.** When a write touches a `.journal` file (`/add`,
+`/inbox/post`), `git_transaction()` runs `hledger check -s` on the main
+journal after the write and before `git add`, the same strict check as the
+desktop pre-commit hook. A failure resets the file like any other failure and
+returns 422 with hledger's message, which the add sheet shows under the
+preview. Nothing that breaks the reports can be committed from the phone.
+JSON-only writes (envelopes, inbox state) skip the check.
+
+**Save once.** The add sheet sends an `Idempotency-Key` header, one per draft
+text. The API keeps each key's result in memory for 10 minutes, so a retry
+after a slow push showed "Failed to save" returns the first save instead of
+adding a copy. A failed save stores nothing and can be retried.
+
 **Undo.** `/add` and `/inbox/post` return the commit they pushed. `POST /undo`
 reverts it with `git_revert_head()`, under the same lock and rollback, only
 while it is still `HEAD` and is an API `add:` commit. A revert of `HEAD` can't

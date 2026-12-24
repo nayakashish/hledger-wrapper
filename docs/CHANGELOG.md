@@ -4,6 +4,13 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
+- feat: **Saves are checked before they are committed.** The server runs
+  `hledger check -s` on the journal before every save from the phone and the
+  inbox. An entry that would break the reports (an undeclared account, an
+  unbalanced transaction) is refused with hledger's reason shown under the
+  preview, and nothing is committed. Fix the entry and save again.
+- feat: **Save only once.** Retrying a save that showed "Failed to save" but
+  actually went through no longer adds a second copy.
 - feat: **Clearer amounts on the Transactions page.** Money in is green with a
   `+`, spending has a `−`, and transfers are muted with no sign.
 - fix: **Split transactions show the full amount.** Transactions with several

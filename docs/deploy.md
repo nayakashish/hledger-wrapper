@@ -278,7 +278,7 @@ These are the server paths. The Worker proxies them as `/api/...`.
 | `GET` | `/transactions` | `?month=YYYY-MM` |
 | `GET` | `/search` | `?q=<query>` full-text |
 | `GET` | `/daily-totals` | `?from_date=YYYY-MM-DD` — YTD activity for heatmap |
-| `POST` | `/add` | Append transaction, commit, push; returns `commit` |
+| `POST` | `/add` | Check with `hledger check -s`, append, commit, push; returns `commit`. 422 with hledger's message if the check fails. Optional `Idempotency-Key` header |
 | `POST` | `/undo` | `{commit}` reverts that save if nothing was written since |
 | `GET` | `/accounts` | Account list (autocomplete) |
 | `GET` | `/descriptions` | Recent descriptions (autocomplete) |

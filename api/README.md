@@ -15,8 +15,9 @@ api/
 │   ├── main.py           # app factory: FastAPI(), CORS, include_router
 │   ├── config.py          # Settings dataclass, read from env on every call
 │   ├── auth.py             # HTTPBearer + verify_token dependency
-│   ├── hledger.py           # run_hledger / run_hledger_file + extract_amount
+│   ├── hledger.py           # run_hledger / run_hledger_file / check_journal + extract_amount
 │   ├── git_ops.py            # run_git + git_transaction() atomic wrapper
+│   ├── idempotency.py         # run_once: replay a save's result for a repeated Idempotency-Key
 │   ├── storage.py             # generic load_json / save_json
 │   ├── models.py               # pydantic request models
 │   ├── prediction.py            # journal-history lookup: by description, by shape
@@ -47,6 +48,14 @@ the file write and the `git add` / `commit` / `push` are one all-or-nothing
 unit. If the push fails or the process crashes mid-write, the working tree is
 reset to the pre-write `HEAD` — see `docs/architecture.md` ("Journal Git
 Flow") for the full guarantee and its single-writer assumption.
+
+A write that touches a `.journal` file is checked with `hledger check -s` on
+the main journal before it is staged. A failed check rolls back like a failed
+push and returns 422 with hledger's message. Its duration is logged at INFO.
+
+`/add` accepts an optional `Idempotency-Key` header (8-64 letters, digits or
+dashes). A repeat with the same key returns the first result for 10 minutes
+instead of appending again.
 
 `/add` and `/inbox/post` return the pushed `commit`. `POST /undo` hands it to
 `git_ops.git_revert_head()`, which reverts and pushes under the same lock and

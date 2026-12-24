@@ -1186,6 +1186,9 @@ body.has-banner header {
   text-align: right;
   cursor: pointer;
 }
+/* The year picker sits right of the dots, so it reads left to right. */
+.period-header > .period-pick:last-child { justify-self: start; }
+.period-header > .period-pick:last-child .period-select { text-align: left; }
 .period-chevron {
   position: absolute;
   right: 0;

@@ -6,6 +6,7 @@ import VerseCard from '../VerseCard';
 import { useJournalDates } from '../../context/JournalSpanContext';
 import SwipePages from './SwipePages';
 import DashboardPeriodHeader from './DashboardPeriodHeader';
+import { yearsOf } from '../../utils/yearSummary';
 import { CloseIcon } from '../Icons';
 import type { DailyTotal, MonthlyData, Transaction } from '../../types';
 
@@ -192,6 +193,7 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 	const [monthlyDetailError, setMonthlyDetailError] = useState(false);
 	const { heatmapStart, heatmapEnd, isLive, months, refMonth } = useJournalDates();
 	const pickableMonths = useMemo(() => months.filter(m => m <= refMonth).reverse(), [months, refMonth]);
+	const pickableYears = useMemo(() => yearsOf(pickableMonths), [pickableMonths]);
 	const [month, setMonth] = useState(refMonth);
 	const [year, setYear] = useState(refMonth.slice(0, 4));
 
@@ -201,9 +203,15 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 		setYear(refMonth.slice(0, 4));
 	}, [refMonth]);
 
+	// Month and year move together, so the header never names two different years.
 	const pickMonth = (next: string) => {
 		setMonth(next);
 		setYear(next.slice(0, 4));
+	};
+
+	const pickYear = (next: string) => {
+		setYear(next);
+		setMonth(pickableMonths.find(m => m.startsWith(next)) ?? refMonth);
 	};
 	const [mode, setMode] = useState<DashMode>(() => (isLive ? savedLiveMode() : 'year'));
 
@@ -327,6 +335,8 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 								months={pickableMonths}
 								onMonthChange={pickMonth}
 								year={year}
+								years={pickableYears}
+								onYearChange={pickYear}
 							/>
 						)}
 						pages={[
@@ -334,7 +344,7 @@ export default function DashboardView({ isActive, monthly, syncKey, onTxnClick }
 								<DashboardCharts monthly={monthly} monthlyDetail={monthlyDetail} dailyTotals={dailyTotals} month={month} />
 							</Suspense>,
 							<Suspense key="year" fallback={<div className="state-msg">Loading charts…</div>}>
-								<YearReview monthly={monthly} dailyTotals={dailyTotals} year={year} onYearChange={setYear} />
+								<YearReview monthly={monthly} dailyTotals={dailyTotals} year={year} />
 							</Suspense>,
 						]}
 					/>

@@ -32,6 +32,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("DEFAULT_CURRENCY", "$")
     monkeypatch.setenv("ENVELOPE_DATA_FILE", str(envelope_file))
     monkeypatch.setenv("INBOX_DATA_FILE", str(inbox_file))
+    # Never run the real `hledger check` from unit tests; fake_hledger
+    # replaces this with a switchable fake.
+    monkeypatch.setattr("app.git_ops.check_journal", lambda journal_file: None)
 
     return {
         "tmp_path": tmp_path,
@@ -59,7 +62,9 @@ class FakeHledger:
     (both the journal-accounts and --declared forms). `file_calls` and
     `file_outputs` let a test verify/vary behavior per journal file for
     `run_hledger_file` callers, without disturbing `calls`' shape for the
-    (much more common) ambient `run_hledger` callers."""
+    (much more common) ambient `run_hledger` callers. Set `fail_check` to
+    hledger's error text to make the pre-commit `check -s` fail with it;
+    `checked` records the journal each check ran on."""
 
     def __init__(self):
         self.calls: list[tuple] = []
@@ -67,6 +72,13 @@ class FakeHledger:
         self.output = "[]"
         self.accounts_output = ""
         self.file_outputs: dict[str, str] = {}
+        self.fail_check: str | None = None
+        self.checked: list[str] = []
+
+    def check(self, journal_file: str) -> None:
+        self.checked.append(journal_file)
+        if self.fail_check is not None:
+            raise HTTPException(status_code=422, detail=self.fail_check)
 
     def __call__(self, *args):
         self.calls.append(args)
@@ -103,6 +115,7 @@ def fake_hledger(env, monkeypatch):
     monkeypatch.setattr("app.routers.envelopes.run_hledger", fake)
     monkeypatch.setattr("app.routers.inbox.run_hledger", fake)
     monkeypatch.setattr("app.routers.inbox.run_hledger_file", fake_file)
+    monkeypatch.setattr("app.git_ops.check_journal", fake.check)
     return fake
 
 

@@ -35,6 +35,8 @@ def env(tmp_path, monkeypatch):
     # Never run the real `hledger check` from unit tests; fake_hledger
     # replaces this with a switchable fake.
     monkeypatch.setattr("app.git_ops.check_journal", lambda journal_file: None)
+    from app.idempotency import forget_all
+    forget_all()
 
     return {
         "tmp_path": tmp_path,

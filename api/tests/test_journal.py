@@ -185,3 +185,37 @@ def test_add_passing_check_runs_once_on_main_journal(client, auth, fake_hledger,
     resp = client.post("/add", headers=auth, json={"raw_entry": raw})
     assert resp.status_code == 200
     assert fake_hledger.checked == [str(env["journal_file"])]
+
+
+RAW = "2026-01-05 Coffee\n    expenses:food:diningout    $5.00\n    assets:chequing    $-5.00"
+
+
+def test_add_same_idempotency_key_twice_makes_one_commit(client, auth, fake_hledger, fake_git, env):
+    headers = {**auth, "Idempotency-Key": "draft-0001"}
+    first = client.post("/add", headers=headers, json={"raw_entry": RAW})
+    second = client.post("/add", headers=headers, json={"raw_entry": RAW})
+    assert first.status_code == second.status_code == 200
+    assert second.json() == first.json()
+    assert [c[0] for c in fake_git.calls].count("commit") == 1
+    assert env["journal_file"].read_text().count("Coffee") == 1
+
+
+def test_add_different_idempotency_keys_make_two_commits(client, auth, fake_hledger, fake_git, env):
+    client.post("/add", headers={**auth, "Idempotency-Key": "draft-0001"}, json={"raw_entry": RAW})
+    client.post("/add", headers={**auth, "Idempotency-Key": "draft-0002"}, json={"raw_entry": RAW})
+    assert [c[0] for c in fake_git.calls].count("commit") == 2
+
+
+def test_add_failed_save_with_key_can_be_retried(client, auth, fake_hledger, fake_git, env):
+    headers = {**auth, "Idempotency-Key": "draft-0001"}
+    fake_git.fail_on = "push"
+    assert client.post("/add", headers=headers, json={"raw_entry": RAW}).status_code == 500
+    fake_git.fail_on = None
+    assert client.post("/add", headers=headers, json={"raw_entry": RAW}).status_code == 200
+    assert [c[0] for c in fake_git.calls].count("push") == 2
+
+
+def test_add_malformed_idempotency_key_422(client, auth, fake_hledger, fake_git):
+    resp = client.post("/add", headers={**auth, "Idempotency-Key": "bad key!"}, json={"raw_entry": RAW})
+    assert resp.status_code == 422
+    assert fake_git.calls == []

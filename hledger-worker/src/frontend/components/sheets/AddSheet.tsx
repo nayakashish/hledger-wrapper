@@ -125,6 +125,9 @@ export default function AddSheet({
 	const [form, setForm] = useState<AddFormState>({});
 	const [submitting, setSubmitting] = useState(false);
 	const [submitError, setSubmitError] = useState('');
+	// One key per draft text: a retry of the same entry reuses it, so the API
+	// returns the first save instead of adding a copy. Editing makes a new one.
+	const draftKey = useRef<{ text: string; key: string } | null>(null);
 
 	useBodyScrollLock(isOpen);
 
@@ -135,6 +138,7 @@ export default function AddSheet({
 			setForm({});
 			setSubmitting(false);
 			setSubmitError('');
+			draftKey.current = null;
 		}
 	}, [isOpen]);
 
@@ -175,10 +179,13 @@ export default function AddSheet({
 	const handleSubmit = async (rawEntry: string) => {
 		setSubmitting(true);
 		setSubmitError('');
+		if (draftKey.current?.text !== rawEntry) {
+			draftKey.current = { text: rawEntry, key: crypto.randomUUID() };
+		}
 		try {
 			const r = await fetch('/api/add', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers: { 'Content-Type': 'application/json', 'Idempotency-Key': draftKey.current.key },
 				body: JSON.stringify({ raw_entry: rawEntry }),
 			});
 			if (!r.ok) {

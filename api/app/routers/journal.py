@@ -1,10 +1,11 @@
 import re
 
-from fastapi import APIRouter, HTTPException, Security
+from fastapi import APIRouter, Header, HTTPException, Security
 
 from ..auth import verify_token
 from ..config import get_settings
 from ..git_ops import git_revert_head, git_transaction, run_git
+from ..idempotency import run_once
 from ..models import Transaction, UndoBody
 from ..prediction import load_transactions, match_by_description
 from .inbox import _inbox_lock
@@ -28,12 +29,25 @@ def _entry_header(raw_entry: str) -> tuple[str | None, str | None]:
 
 
 @router.post("/add")
-def add_transaction(tx: Transaction, token: str = Security(verify_token)):
+def add_transaction(
+    tx: Transaction,
+    idempotency_key: str | None = Header(
+        default=None,
+        pattern=r"^[A-Za-z0-9-]{8,64}$",
+        description="One per draft. A retry with the same key returns the first save's result instead of adding a copy.",
+    ),
+    token: str = Security(verify_token),
+):
     """
     Append a transaction to the journal, commit, and push.
     Commits are tagged with 'Source: hledger-mobile-api' trailer
     so they can be identified and filtered in git log.
     """
+    return run_once(idempotency_key, lambda: _append_transaction(tx))
+
+
+def _append_transaction(tx: Transaction) -> dict:
+    """Write the entry to the journal in one checked git transaction."""
     settings = get_settings()
 
     # If raw_entry provided (from editable preview), write directly

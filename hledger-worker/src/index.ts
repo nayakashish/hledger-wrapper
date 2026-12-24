@@ -82,9 +82,14 @@ async function proxyToApi(request: Request, url: URL, env: Env): Promise<Respons
 	const apiPath = url.pathname.replace(/^\/api/, '');
 	const targetUrl = `${env.API_BASE_URL}${apiPath}${url.search}`;
 
+	const headers = apiAuthHeaders(env);
+	// Lets a retried save reach the API with its first attempt's key, so it isn't added twice.
+	const idempotencyKey = request.headers.get('Idempotency-Key');
+	if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+
 	const proxyRequest = new Request(targetUrl, {
 		method: request.method,
-		headers: apiAuthHeaders(env),
+		headers,
 		body: request.method !== 'GET' && request.method !== 'HEAD'
 			? await request.text()
 			: undefined,

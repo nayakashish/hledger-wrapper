@@ -83,7 +83,8 @@ hledger-worker/
             │   ├── chartTheme.ts        (chart colours and tooltip style shared by both views)
             │   ├── yearReview/          (Year view: YearReview.tsx, lazy-loaded, plus one file per card)
             │   ├── SwipePages.tsx       (swipeable Month / Year pages, native scroll snap)
-            │   ├── DashboardPeriodHeader.tsx (month picker · dots · year, above the pages)
+            │   ├── DashboardPeriodHeader.tsx (month picker · dots · year picker, above the pages)
+            │   ├── PeriodSelect.tsx     (native picker styled as the header's period name)
             │   ├── ReportsView.tsx  (wraps BalanceView + MonthlyView + CoAView)
             │   ├── BalanceView.tsx
             │   ├── MonthlyView.tsx

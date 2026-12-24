@@ -16,11 +16,11 @@ import WhereMoneyWentCard from './WhereMoneyWentCard';
 interface Props {
 	monthly: MonthlyData;
 	dailyTotals: DailyTotal[] | null;
+	/** Picked in the Dashboard header. */
 	year: string;
-	onYearChange: (year: string) => void;
 }
 
-export default function YearReview({ monthly, dailyTotals, year: picked, onYearChange }: Props) {
+export default function YearReview({ monthly, dailyTotals, year: picked }: Props) {
 	const { months, refMonth, isLive } = useJournalDates();
 	const refYear = refMonth.slice(0, 4);
 	const pastMonths = useMemo(() => months.filter(m => m <= refMonth), [months, refMonth]);
@@ -36,15 +36,6 @@ export default function YearReview({ monthly, dailyTotals, year: picked, onYearC
 
 	return (
 		<>
-			{years.length > 1 && (
-				<div className="cat-picker">
-					{[...years].reverse().map(y => (
-						<button key={y} className={`cat-pill${y === year ? ' active' : ''}`} onClick={() => onYearChange(y)}>
-							{y}
-						</button>
-					))}
-				</div>
-			)}
 			<YearAtAGlance
 				year={year}
 				totals={yearTotals(points)}

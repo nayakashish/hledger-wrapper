@@ -46,6 +46,7 @@ Gmail. The `demo` journal can be viewed but never chosen for inbox.
 | `<name>/accounts.journal` | No | By you. Without it, `/accounts` lists accounts used in the journal |
 | `<name>/envelopes.json` | No | On first select |
 | `<name>/inbox.json` | No | On first select |
+| `<name>/presets.json` | No | When you first switch to the journal, holding the previous journal's preset accounts. Used when the new journal has no history yet |
 
 ## Worker
 
@@ -55,7 +56,7 @@ Gmail. The `demo` journal can be viewed but never chosen for inbox.
 | `BEARER_TOKEN` | Secret | `wrangler secret put` | Must equal the server value |
 | `CF_ACCESS_CLIENT_ID` | Secret | `wrangler secret put` | Access service token ID |
 | `CF_ACCESS_CLIENT_SECRET` | Secret | `wrangler secret put` | Access service token secret |
-| `FORWARD_VERIFICATION_EMAIL` | Var | `wrangler.jsonc` | Your address. Receives Gmail's forwarding confirmation and is trusted for manual forwards |
+| `FORWARD_VERIFICATION_EMAIL` | Secret | `wrangler secret put` | Your address, a verified Email Routing destination. Receives Gmail's forwarding confirmation and is trusted for manual forwards |
 
 Local development reads the same names from `hledger-worker/.dev.vars`.
 
@@ -69,6 +70,7 @@ belongs to and is cleared when another device switches journals.
 | `hledger_cache` | Reports and transactions |
 | `hledger_envelopes_v3` | Envelope data |
 | `hledger_accounts`, `hledger_descriptions` | Autocomplete lists |
+| `hledger_presets` | Add-transaction presets |
 | `hledger_active_journal` | Journal the cache belongs to |
 | `hledger_last_sync` | Last sync time |
 

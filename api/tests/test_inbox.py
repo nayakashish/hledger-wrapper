@@ -93,6 +93,48 @@ def test_ingest_dedup_by_journal_match(client, auth, fake_hledger, fake_git, see
     assert resp.json() == {"status": "duplicate", "reason": "journal"}
 
 
+def test_ingest_pending_dedup_commits_seen_message_id(client, auth, env, fake_hledger, fake_git, seed_inbox):
+    """The seen-id guard is only useful if it reaches the remote — otherwise a
+    re-forwarded alert re-ingests on another device (#17)."""
+    seed_inbox(base_inbox_data(items=[{
+        "id": "ibx-1", "card_last4": "1234", "amount": 12.50, "txn_date": "2026-01-05",
+        "merchant_clean": "x", "parsed": True,
+    }]))
+    fake_hledger.set_txns([])
+    resp = client.post("/inbox/ingest", headers=auth, json={
+        "amount": 12.50, "merchant": "Store", "card_last4": "1234",
+        "txn_date": "2026-01-06", "email_message_id": "msg1",
+    })
+    assert resp.json() == {"status": "duplicate", "reason": "pending"}
+    assert [c[0] for c in fake_git.calls] == ["rev-parse", "add", "commit", "push", "rev-parse"]
+    assert json.loads(env["inbox_file"].read_text())["seen_message_ids"] == ["msg1"]
+
+
+def test_ingest_journal_dedup_commits_seen_message_id(client, auth, env, fake_hledger, fake_git, seed_inbox):
+    seed_inbox(base_inbox_data())
+    fake_hledger.set_txns([make_txn("2026-01-06", "Already Posted", [("expenses:misc", 12.50), ("assets:chequing", -12.50)])])
+    resp = client.post("/inbox/ingest", headers=auth, json={
+        "amount": 12.50, "merchant": "Store", "card_last4": "1234",
+        "txn_date": "2026-01-06", "email_message_id": "msg1",
+    })
+    assert resp.json() == {"status": "duplicate", "reason": "journal"}
+    assert [c[0] for c in fake_git.calls] == ["rev-parse", "add", "commit", "push", "rev-parse"]
+    assert json.loads(env["inbox_file"].read_text())["seen_message_ids"] == ["msg1"]
+
+
+def test_ingest_dedup_without_message_id_makes_no_commit(client, auth, fake_hledger, fake_git, seed_inbox):
+    seed_inbox(base_inbox_data(items=[{
+        "id": "ibx-1", "card_last4": "1234", "amount": 12.50, "txn_date": "2026-01-05",
+        "merchant_clean": "x", "parsed": True,
+    }]))
+    fake_hledger.set_txns([])
+    resp = client.post("/inbox/ingest", headers=auth, json={
+        "amount": 12.50, "merchant": "Store", "card_last4": "1234", "txn_date": "2026-01-06",
+    })
+    assert resp.json() == {"status": "duplicate", "reason": "pending"}
+    assert fake_git.calls == []
+
+
 def test_ingest_amount_out_of_range_400(client, auth, fake_hledger, seed_inbox):
     seed_inbox(base_inbox_data())
     resp = client.post("/inbox/ingest", headers=auth, json={"amount": 2_000_000, "merchant": "Store"})
@@ -182,9 +224,10 @@ def test_post_single_commit_covers_both_files(client, auth, fake_git, seed_inbox
         "card_last4": "1234", "parsed": True,
         "suggestion": {"description": "Samosa", "account1": "expenses:food:diningout", "amount1": 12.50, "account2": "liabilities:creditcard:CIBC", "amount2": -12.50},
     }]))
-    client.post("/inbox/post", headers=auth, json={"id": "ibx-1"})
+    resp = client.post("/inbox/post", headers=auth, json={"id": "ibx-1"})
     add_call = next(c for c in fake_git.calls if c[0] == "add")
     assert len(add_call) == 3  # ("add", journal_file, inbox_file)
+    assert resp.json()["commit"] == fake_git.head
 
 
 def test_dismiss_removes_item_no_journal_write(client, auth, fake_git, seed_inbox, env):
@@ -319,3 +362,76 @@ def test_ingest_seeds_missing_inbox_json_for_resolved_target(client, auth, fake_
     assert resp.status_code == 200
     data = json.loads((multi_journal_env["paths"]["2027"] / "inbox.json").read_text())
     assert len(data["items"]) == 1
+
+
+# ── Merchant rules across store codes ─────────────────────────────────────────
+
+def _inbox_with_rule(pattern, account="expenses:jetta:gas:costco", description="Jetta Gas"):
+    return {
+        "items": [], "seen_message_ids": [], "card_map": {"1234": "liabilities:creditcard:main"},
+        "merchant_rules": [{"pattern": pattern, "account": account, "description": description}],
+    }
+
+
+@pytest.mark.parametrize("pattern,merchant", [
+    # The store code differs between branches of the same merchant, which is
+    # exactly what a rule must not depend on.
+    ("COSTCO GAS W593", "COSTCO GAS W543"),
+    ("STAPLES #48", "STAPLES #12"),
+    ("SHELL C00188", "SHELL C00042"),
+    # A rule saved before this fix still carries the code; one saved after
+    # does not. Both have to fire.
+    ("COSTCO GAS", "COSTCO GAS W543"),
+])
+def test_rule_matches_across_store_codes(client, auth, fake_hledger, fake_git, seed_inbox, pattern, merchant):
+    seed_inbox(_inbox_with_rule(pattern))
+    resp = client.post("/inbox/ingest", headers=auth, json={
+        "amount": 61.20, "merchant": merchant, "card_last4": "1234", "txn_date": "2026-09-20",
+        "email_message_id": "m1",
+    })
+    assert resp.status_code == 200
+    item = client.get("/inbox", headers=auth).json()["items"][0]
+    assert item["suggestion"]["account1"] == "expenses:jetta:gas:costco"
+    assert item["suggestion"]["confidence"] == "high"
+    assert item["suggestion"]["matched_on"] == "rule"
+
+
+def test_rule_does_not_leak_between_different_merchants(client, auth, fake_hledger, fake_git, seed_inbox):
+    seed_inbox(_inbox_with_rule("COSTCO GAS W593"))
+    client.post("/inbox/ingest", headers=auth, json={
+        "amount": 61.20, "merchant": "SHELL C00188", "card_last4": "1234", "txn_date": "2026-09-20",
+        "email_message_id": "m1",
+    })
+    item = client.get("/inbox", headers=auth).json()["items"][0]
+    assert item["suggestion"]["matched_on"] == "fallback"
+
+
+def test_pending_items_pick_up_a_rule_saved_afterwards(client, auth, fake_hledger, fake_git, seed_inbox):
+    """The reason a wrong rule used to be unfixable: the suggestion was frozen
+    at ingest time, so correcting the rule changed nothing already staged."""
+    seed_inbox({"items": [], "seen_message_ids": [], "merchant_rules": [],
+                "card_map": {"1234": "liabilities:creditcard:main"}})
+    client.post("/inbox/ingest", headers=auth, json={
+        "amount": 61.20, "merchant": "COSTCO GAS W543", "card_last4": "1234",
+        "txn_date": "2026-09-20", "email_message_id": "m1",
+    })
+    before = client.get("/inbox", headers=auth).json()["items"][0]
+    assert before["suggestion"]["confidence"] == "low"
+
+    client.post("/inbox/rule", headers=auth, json={
+        "pattern": "COSTCO GAS", "account": "expenses:jetta:gas:costco", "description": "Jetta Gas",
+    })
+
+    after = client.get("/inbox", headers=auth).json()["items"][0]
+    assert after["suggestion"]["account1"] == "expenses:jetta:gas:costco"
+    assert after["suggestion"]["description"] == "Jetta Gas"
+    assert after["suggestion"]["confidence"] == "high"
+
+
+def test_merchant_clean_strips_lettered_store_codes(client, auth, fake_hledger, fake_git, seed_inbox):
+    seed_inbox({"items": [], "seen_message_ids": [], "merchant_rules": [], "card_map": {}})
+    client.post("/inbox/ingest", headers=auth, json={
+        "amount": 61.20, "merchant": "COSTCO GAS W543", "card_last4": "1234",
+        "txn_date": "2026-09-20", "email_message_id": "m1",
+    })
+    assert client.get("/inbox", headers=auth).json()["items"][0]["merchant_clean"] == "COSTCO GAS"

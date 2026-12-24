@@ -8,10 +8,13 @@ import type {
 	PendingTxn,
 	DetailContent,
 	BalanceRow,
+	Preset,
 } from './types';
-import { formatSyncTime, currentMonth } from './utils/format';
+import { formatSyncTime } from './utils/format';
+import type { JournalSpan } from './utils/journalSpan';
 import { loadRawEndpoint, apiGet, apiPost } from './utils/api';
 import { PrivacyProvider } from './context/PrivacyContext';
+import { JournalSpanProvider } from './context/JournalSpanContext';
 import Banners from './components/Banners';
 import Header from './components/Header';
 import SyncRow from './components/SyncRow';
@@ -26,7 +29,9 @@ import DetailSheet from './components/sheets/DetailSheet';
 import AssignSheet from './components/sheets/AssignSheet';
 import InboxSheet from './components/sheets/InboxSheet';
 import SettingsSheet from './components/sheets/SettingsSheet';
-import Toast from './components/Toast';
+import Toast, { type ToastAction } from './components/Toast';
+import { useServerHealth } from './hooks/useServerHealth';
+import { isServerDown } from './utils/serverHealth';
 
 const CACHE_KEY = 'hledger_cache';
 const SYNC_KEY = 'hledger_last_sync';
@@ -79,6 +84,7 @@ export default function App() {
 		}
 	});
 	const [isOffline, setIsOffline] = useState(!navigator.onLine);
+	const serverDown = useServerHealth();
 	const [syncTimestamp, setSyncTimestamp] = useState(() => {
 		try {
 			const ts = localStorage.getItem(SYNC_KEY);
@@ -105,6 +111,17 @@ export default function App() {
 			return [];
 		}
 	});
+	// Add-transaction presets, resolved server-side against this journal's
+	// history. Cached like the account/description lists so the add sheet opens
+	// instantly, and cleared on a journal switch for the same reason they are.
+	const [presetsList, setPresetsList] = useState<Preset[]>(() => {
+		try {
+			const c = localStorage.getItem('hledger_presets');
+			return c ? (JSON.parse(c) as Preset[]) : [];
+		} catch {
+			return [];
+		}
+	});
 	// Last journal name these caches are known to belong to. Compared against
 	// the server's active_journal (piggybacked on /api/inbox/count) to detect
 	// a switch made on another device.
@@ -125,33 +142,39 @@ export default function App() {
 	// Toast
 	const [toastMsg, setToastMsg] = useState('');
 	const [toastVisible, setToastVisible] = useState(false);
+	const [toastAction, setToastAction] = useState<ToastAction | null>(null);
 	const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-	const showToast = useCallback((msg: string, duration = 2500) => {
+	const showToast = useCallback((msg: string, duration = 2500, action?: ToastAction) => {
 		setToastMsg(msg);
+		setToastAction(action ?? null);
 		setToastVisible(true);
 		if (toastTimer.current) clearTimeout(toastTimer.current);
 		toastTimer.current = setTimeout(() => setToastVisible(false), duration);
 	}, []);
 
+	// Swiped away: hide now and drop the pending auto-hide.
+	const dismissToast = useCallback(() => {
+		if (toastTimer.current) clearTimeout(toastTimer.current);
+		setToastVisible(false);
+	}, []);
+
 	// Online/offline
 	useEffect(() => {
-		const onOnline = () => {
-			setIsOffline(false);
-			document.body.classList.remove('is-offline');
-		};
-		const onOffline = () => {
-			setIsOffline(true);
-			document.body.classList.add('is-offline');
-		};
+		const onOnline = () => setIsOffline(false);
+		const onOffline = () => setIsOffline(true);
 		window.addEventListener('online', onOnline);
 		window.addEventListener('offline', onOffline);
-		if (!navigator.onLine) document.body.classList.add('is-offline');
 		return () => {
 			window.removeEventListener('online', onOnline);
 			window.removeEventListener('offline', onOffline);
 		};
 	}, []);
+
+	// Either banner pushes the header down so it isn't covered.
+	useEffect(() => {
+		document.body.classList.toggle('has-banner', isOffline || serverDown);
+	}, [isOffline, serverDown]);
 
 	const fetchAccounts = useCallback(async () => {
 		try {
@@ -176,6 +199,17 @@ export default function App() {
 			localStorage.setItem('hledger_descriptions', JSON.stringify(list));
 		} catch {
 			// fail silently
+		}
+	}, []);
+
+	const fetchPresets = useCallback(async () => {
+		try {
+			const json = await apiGet<{ presets?: Preset[] }>('/api/presets');
+			const list = json.presets || [];
+			setPresetsList(list);
+			localStorage.setItem('hledger_presets', JSON.stringify(list));
+		} catch {
+			// fail silently — the picker falls back to the manual flow
 		}
 	}, []);
 
@@ -226,6 +260,14 @@ export default function App() {
 		};
 	}, [refreshInboxCount]);
 
+	// Presets resolve from journal history, so the add sheet opening is both
+	// when a fresh answer matters and the first moment anything needs them.
+	// loadAll only runs on sync, which left the very first open (nothing cached
+	// yet) showing an empty picker.
+	useEffect(() => {
+		if (addSheetOpen) void fetchPresets();
+	}, [addSheetOpen, fetchPresets]);
+
 	const loadEnvelopes = useCallback(async () => {
 		try {
 			const data = await (
@@ -240,12 +282,14 @@ export default function App() {
 	}, []);
 
 	const loadAll = useCallback(async () => {
-		const month = currentMonth();
-		const [balance, , monthly, transactions] = await Promise.allSettled([
+		// With no month, the server returns the journal's reference month, the
+		// same month the span below tells the views to open on.
+		const [balance, , monthly, transactions, span] = await Promise.allSettled([
 			loadRawEndpoint<BalanceRow[][]>('balance'),
 			loadRawEndpoint<unknown>('is'),
 			loadRawEndpoint<MonthlyData>('monthly'),
-			loadRawEndpoint<Transaction[]>('transactions', { month }),
+			loadRawEndpoint<Transaction[]>('transactions'),
+			apiGet<JournalSpan>('/api/journal-span'),
 		]);
 
 		setCache(prev => {
@@ -253,14 +297,16 @@ export default function App() {
 			if (balance.status === 'fulfilled') next.balance = balance.value;
 			if (monthly.status === 'fulfilled') next.monthly = monthly.value;
 			if (transactions.status === 'fulfilled') next.transactions = transactions.value;
+			if (span.status === 'fulfilled') next.span = span.value;
 			return next;
 		});
 
 		await loadEnvelopes();
 		await fetchAccounts();
 		await fetchDescriptions();
+		await fetchPresets();
 		await refreshInboxCount();
-	}, [loadEnvelopes, fetchAccounts, fetchDescriptions, refreshInboxCount]);
+	}, [loadEnvelopes, fetchAccounts, fetchDescriptions, fetchPresets, refreshInboxCount]);
 
 	const cacheRef = useRef(cache);
 	const envDataRef = useRef(envData);
@@ -272,8 +318,10 @@ export default function App() {
 		setSyncTimestamp('');
 		try {
 			const r = await fetch('/api/sync', { method: 'POST' });
+			if (isServerDown()) throw new Error("can't reach the server");
 			if (!r.ok) {
-				const j = await r.json() as { detail?: string };
+				// A Cloudflare error page isn't JSON, so don't assume a body.
+				const j = await r.json().catch(() => ({})) as { detail?: string };
 				throw new Error(j.detail || `status ${r.status}`);
 			}
 			const syncResult = await r.json() as { detail?: string };
@@ -310,10 +358,33 @@ export default function App() {
 		}
 	}, [loadEnvelopes, showToast]);
 
-	const handleAddSuccess = useCallback(async () => {
-		showToast('Saved — syncing...');
+	// Toasts a save with Undo for 8 seconds. The server refuses the undo once
+	// anything else has been written, so the toast can't revert stale work.
+	const offerUndo = useCallback((msg: string, commit?: string, onUndone?: () => void) => {
+		if (!commit) {
+			showToast(msg);
+			return;
+		}
+		showToast(msg, 8000, {
+			label: 'Undo',
+			onClick: async () => {
+				setToastVisible(false);
+				try {
+					const r = await apiPost<{ inbox?: boolean }>('/api/undo', { commit });
+					showToast(r.inbox ? 'Removed, back in Inbox' : 'Removed');
+					onUndone?.();
+					await syncNow();
+				} catch (e) {
+					showToast("Can't undo: " + (e instanceof Error ? e.message : String(e)), 4000);
+				}
+			},
+		});
+	}, [showToast, syncNow]);
+
+	const handleAddSuccess = useCallback(async (commit?: string) => {
+		offerUndo('Saved', commit);
 		await syncNow();
-	}, [syncNow, showToast]);
+	}, [syncNow, offerUndo]);
 
 	const handleEnvAction = useCallback(async () => {
 		await loadEnvelopes();
@@ -337,6 +408,7 @@ export default function App() {
 			localStorage.removeItem(ENV_CACHE_KEY);
 			localStorage.removeItem('hledger_accounts');
 			localStorage.removeItem('hledger_descriptions');
+			localStorage.removeItem('hledger_presets');
 			localStorage.setItem(JOURNAL_TAG_KEY, journalName);
 		} catch {
 			// ignore
@@ -355,92 +427,99 @@ export default function App() {
 
 	return (
 		<PrivacyProvider>
-			<Banners isOffline={isOffline} />
-			<div className="app">
-				<Header
-					inboxPending={inboxPending > 0}
-					onInboxOpen={() => setInboxOpen(true)}
-					onSettingsOpen={() => setSettingsOpen(true)}
+			<JournalSpanProvider span={cache.span}>
+				<Banners isOffline={isOffline} serverDown={serverDown} syncTimestamp={syncTimestamp} />
+				<div className="app">
+					<Header
+						inboxPending={inboxPending > 0}
+						onInboxOpen={() => setInboxOpen(true)}
+						onSettingsOpen={() => setSettingsOpen(true)}
+					/>
+					<SyncRow
+						isSyncing={isSyncing}
+						onSync={syncNow}
+						onAdd={() => setAddSheetOpen(true)}
+						syncTimestamp={syncTimestamp}
+					/>
+					<SummaryCards balance={cache.balance ?? null} />
+					<Nav activeView={activeView} onViewChange={setActiveView} />
+
+					<DashboardView
+						isActive={activeView === 'dashboard'}
+						monthly={cache.monthly ?? null}
+						syncKey={syncKey}
+						onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+					/>
+					<ReportsView
+						balance={cache.balance ?? null}
+						monthly={cache.monthly ?? null}
+						accounts={accountsList}
+						isActive={activeView === 'reports'}
+						onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+					/>
+					<TransactionsView
+						data={cache.transactions ?? null}
+						accounts={accountsList}
+						isActive={activeView === 'transactions'}
+						syncKey={syncKey}
+						onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+					/>
+					<EnvelopesView
+						data={envData}
+						balanceData={cache.balance ?? null}
+						isActive={activeView === 'envelopes'}
+						onEnvClick={id => setDetailContent({ kind: 'envelope', envId: id })}
+						onAssignClick={txn => setAssignTxn(txn)}
+						onScan={scanTransactions}
+						onNewEnv={() => setDetailContent({ kind: 'new-envelope' })}
+						onReconcileClick={() => setDetailContent({ kind: 'reconcile' })}
+					/>
+				</div>
+
+				<Toast message={toastMsg} visible={toastVisible} action={toastAction} onDismiss={dismissToast} />
+
+				<AddSheet
+					isOpen={addSheetOpen}
+					onClose={() => setAddSheetOpen(false)}
+					onSuccess={handleAddSuccess}
+					accountsList={accountsList}
+					descriptionsList={descriptionsList}
+					presets={presetsList}
+					showToast={showToast}
 				/>
-				<SyncRow
-					isSyncing={isSyncing}
-					onSync={syncNow}
-					onAdd={() => setAddSheetOpen(true)}
-					syncTimestamp={syncTimestamp}
+
+				<DetailSheet
+					content={detailContent}
+					envData={envData}
+					onClose={() => setDetailContent(null)}
+					onEnvAction={handleEnvAction}
+					showToast={showToast}
 				/>
-				<SummaryCards balance={cache.balance ?? null} />
-				<Nav activeView={activeView} onViewChange={setActiveView} />
 
-				<DashboardView
-					isActive={activeView === 'dashboard'}
-					monthly={cache.monthly ?? null}
-					syncKey={syncKey}
+				<AssignSheet
+					txn={assignTxn}
+					envData={envData}
+					onClose={() => setAssignTxn(null)}
+					onSuccess={handleEnvAction}
+					showToast={showToast}
 				/>
-				<ReportsView
-					balance={cache.balance ?? null}
-					monthly={cache.monthly ?? null}
-					accounts={accountsList}
-					isActive={activeView === 'reports'}
-					onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+
+				<InboxSheet
+					isOpen={inboxOpen}
+					onClose={() => setInboxOpen(false)}
+					onChange={handleInboxChange}
+					accountsList={accountsList}
+					showToast={showToast}
+					offerUndo={offerUndo}
 				/>
-				<TransactionsView
-					data={cache.transactions ?? null}
-					accounts={accountsList}
-					isActive={activeView === 'transactions'}
-					onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+
+				<SettingsSheet
+					isOpen={settingsOpen}
+					onClose={() => setSettingsOpen(false)}
+					onJournalSwitch={handleJournalSwitch}
+					showToast={showToast}
 				/>
-				<EnvelopesView
-					data={envData}
-					balanceData={cache.balance ?? null}
-					isActive={activeView === 'envelopes'}
-					onEnvClick={id => setDetailContent({ kind: 'envelope', envId: id })}
-					onAssignClick={txn => setAssignTxn(txn)}
-					onScan={scanTransactions}
-					onNewEnv={() => setDetailContent({ kind: 'new-envelope' })}
-				/>
-			</div>
-
-			<Toast message={toastMsg} visible={toastVisible} />
-
-			<AddSheet
-				isOpen={addSheetOpen}
-				onClose={() => setAddSheetOpen(false)}
-				onSuccess={handleAddSuccess}
-				accountsList={accountsList}
-				descriptionsList={descriptionsList}
-				showToast={showToast}
-			/>
-
-			<DetailSheet
-				content={detailContent}
-				envData={envData}
-				onClose={() => setDetailContent(null)}
-				onEnvAction={handleEnvAction}
-				showToast={showToast}
-			/>
-
-			<AssignSheet
-				txn={assignTxn}
-				envData={envData}
-				onClose={() => setAssignTxn(null)}
-				onSuccess={handleEnvAction}
-				showToast={showToast}
-			/>
-
-			<InboxSheet
-				isOpen={inboxOpen}
-				onClose={() => setInboxOpen(false)}
-				onChange={handleInboxChange}
-				accountsList={accountsList}
-				showToast={showToast}
-			/>
-
-			<SettingsSheet
-				isOpen={settingsOpen}
-				onClose={() => setSettingsOpen(false)}
-				onJournalSwitch={handleJournalSwitch}
-				showToast={showToast}
-			/>
+			</JournalSpanProvider>
 		</PrivacyProvider>
 	);
 }

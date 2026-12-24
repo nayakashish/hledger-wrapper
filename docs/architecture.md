@@ -95,12 +95,12 @@ sequenceDiagram
     API-->>W: {raw: "..."}
     W-->>User: balance view rendered
 
-    User->>W: GET /api/daily-totals?from_date=YYYY-01-01
+    User->>W: GET /api/daily-totals?from_date=YYYY-01-01&to_date=YYYY-MM-DD
     W->>API: GET /daily-totals (+ auth headers)
-    API->>H: hledger print --output-format json -p YYYY-01-01..today
+    API->>H: hledger print --output-format json -p YYYY-01-01..to_date+1
     H-->>API: transaction list
     API-->>W: [{date, count, total}, ...]
-    W-->>User: YTD heatmap rendered
+    W-->>User: heatmap rendered for the journal's dates
 ```
 
 ---
@@ -216,6 +216,26 @@ The app shows cached data first, then refreshes it.
 | Monthly drilldown transactions | Component state | Until page reload |
 | Dashboard heatmap | Component state | Until page reload |
 
+### Server health
+
+Cached data hides an outage, so the app shows a banner when the server isn't
+answering.
+
+| State | How it's detected | Banner |
+|-------|-------------------|--------|
+| Phone offline | `navigator.onLine` is false | Red: "You are offline — showing cached data" |
+| Server down | An `/api/*` request fails with a network error, or returns 502, 503, 504, 52x or 530 | Amber: "Can't reach the server — last synced …" |
+
+`utils/serverHealth.ts` wraps `fetch` once at startup and reads every
+`/api/*` response, so there's no polling while things work. A 500 or a 4xx
+means the server answered, so it doesn't count as down. While the server is
+down, `useServerHealth` checks `/api/health` every 60 seconds, on
+reconnecting, and when the app returns to the foreground. The banner clears
+on the first good response.
+
+This depends on the Worker: when it can't reach the API it returns **502**,
+or **504** after 15 seconds with no answer, never a 200 with an error body.
+
 ---
 
 ## Privacy Toggle
@@ -268,6 +288,12 @@ the pre-write `HEAD`, so a failed write can never leave a half-committed file
 or an unpushed local commit. This assumes single-writer — the journal repo has
 no other committer than this API — so the hard reset can't discard anyone
 else's work.
+
+**Undo.** `/add` and `/inbox/post` return the commit they pushed. `POST /undo`
+reverts it with `git_revert_head()`, under the same lock and rollback, only
+while it is still `HEAD` and is an API `add:` commit. A revert of `HEAD` can't
+conflict, and an inbox post's revert restores both the journal and
+`inbox.json`. The app offers Undo in the save toast for 8 seconds.
 
 ---
 

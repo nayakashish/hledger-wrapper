@@ -3,6 +3,8 @@ import { extractAmount, fmtAmount, amountClass } from '../../utils/format';
 import { useSheetSwipe } from '../../hooks/useSheetSwipe';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { apiPost, apiDelete } from '../../utils/api';
+import { usePrivacy } from '../../context/PrivacyContext';
+import ReconcileBody from './ReconcileBody';
 import type { DetailContent, EnvelopeData, Transaction, Envelope } from '../../types';
 
 interface Props {
@@ -51,6 +53,9 @@ export default function DetailSheet({ content, envData, onClose, onEnvAction, sh
 	} else if (content?.kind === 'new-envelope') {
 		title = 'New envelope';
 		subtitle = '';
+	} else if (content?.kind === 'reconcile') {
+		title = 'Envelopes vs hledger';
+		subtitle = 'What makes up the difference';
 	}
 
 	return (
@@ -79,6 +84,9 @@ export default function DetailSheet({ content, envData, onClose, onEnvAction, sh
 							showToast={showToast}
 						/>
 					)}
+					{content?.kind === 'reconcile' && envData && (
+						<ReconcileBody envData={envData} onAction={onEnvAction} showToast={showToast} />
+					)}
 					{content?.kind === 'new-envelope' && envData && (
 						<NewEnvBody
 							envData={envData}
@@ -96,8 +104,13 @@ export default function DetailSheet({ content, envData, onClose, onEnvAction, sh
 // ── Transaction detail body ───────────────────────────────────────────────────
 
 function TxnDetailBody({ txn }: { txn: Transaction }) {
+	const { privacyMode } = usePrivacy();
 	const postings = txn.tpostings || [];
 	const tcomment = (txn.tcomment || '').trim();
+	// Mask every amount on an income entry, not just the income posting —
+	// the balancing posting carries the same figure.
+	const masked = privacyMode && postings.some(p => (p.paccount || '').startsWith('income'));
+	const showAmount = (val: number, commodity: string) => masked ? '••••' : fmtAmount(val, commodity);
 
 	const rawLines: string[] = [`${txn.tdate || ''} ${txn.tdescription || ''}`];
 	if (tcomment) rawLines.push(`    ; ${tcomment}`);
@@ -105,7 +118,7 @@ function TxnDetailBody({ txn }: { txn: Transaction }) {
 		const acct = p.paccount || '';
 		const { val, commodity } = extractAmount(p.pamount);
 		const hasAmt = p.pamount && p.pamount.length > 0;
-		const amtStr = hasAmt ? `    ${fmtAmount(val, commodity)}` : '';
+		const amtStr = hasAmt ? `    ${showAmount(val, commodity)}` : '';
 		const pc = (p.pcomment || '').trim();
 		rawLines.push(`    ${acct}${amtStr}`);
 		if (pc) rawLines.push(`        ; ${pc}`);
@@ -133,7 +146,7 @@ function TxnDetailBody({ txn }: { txn: Transaction }) {
 								{comment && <div className="posting-comment">; {comment}</div>}
 							</div>
 							<div className={`posting-amount ${amountClass(val)}`}>
-								{hasAmt ? fmtAmount(val, commodity) : ''}
+								{hasAmt ? showAmount(val, commodity) : ''}
 							</div>
 						</div>
 					);
@@ -289,7 +302,7 @@ function EnvDetailBody({
 									<button
 										onClick={() => { setCorrectionTxnId(h.txn_id!); setActiveForm('correction'); }}
 										style={{
-											fontFamily: "'Montserrat', sans-serif",
+											fontFamily: "'Montserrat Variable', sans-serif",
 											fontSize: 10, fontWeight: 500,
 											background: 'none', border: '1px solid var(--border)',
 											borderRadius: 3, padding: '2px 6px', cursor: 'pointer',
@@ -431,7 +444,9 @@ function CorrectionForm({
 	const txnEntries = allHistory.filter(h => h.txn_id === txnId);
 	const isIncome = txnEntries[0]?.type === 'income_allocation';
 	const currentSplits: Record<string, number> = {};
-	txnEntries.forEach(h => { currentSplits[h.envelope] = h.amount; });
+	// Summed, not assigned: a transaction can have several entries per
+	// envelope (a duplicate, then the adjustment that fixed it).
+	txnEntries.forEach(h => { currentSplits[h.envelope] = (currentSplits[h.envelope] || 0) + h.amount; });
 	const totalAllocated = txnEntries.reduce((s, h) => s + h.amount, 0);
 	const desc = txnEntries[0]?.note || (isIncome ? 'Income' : 'Expense');
 	const date = txnEntries[0]?.date || '';
@@ -498,7 +513,7 @@ function CorrectionForm({
 						value={values[env.id] || ''}
 						onChange={e => setValues(prev => ({ ...prev, [env.id]: e.target.value }))}
 						style={{
-							fontFamily: "'Montserrat', sans-serif",
+							fontFamily: "'Montserrat Variable', sans-serif",
 							fontSize: 13, width: 80, border: '1px solid var(--border)',
 							borderRadius: 4, padding: '6px 8px', textAlign: 'right',
 							background: 'var(--surface)', color: 'var(--text)', outline: 'none',

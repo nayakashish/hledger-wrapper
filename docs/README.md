@@ -16,4 +16,5 @@ the documents below go deeper.
 | [envelopes.md](envelopes.md) | The virtual envelope budgeting system — model, reconciliation, the scan/assign lifecycle, splitting, and the full API. |
 | [transaction-inbox.md](transaction-inbox.md) | Semi-automated transaction capture from bank-alert emails — the email pipeline, suggestion engine, and dedup. |
 | [api-testing.md](api-testing.md) | The API test suite: mocking approach, coverage, and CI. |
+| [add-presets.md](add-presets.md) | Add-transaction presets — the preset set, how each resolves its accounts from journal history, and the `presets.json` fallback. |
 | [CHANGELOG.md](CHANGELOG.md) | Per-version changelog. |

@@ -1,3 +1,5 @@
+import type { JournalSpan } from './utils/journalSpan';
+
 export interface AmountQuantity {
 	decimalMantissa: number;
 	decimalPlaces: number;
@@ -97,6 +99,7 @@ export interface AppCache {
 	monthly?: MonthlyData;
 	transactions?: Transaction[];
 	envelopes?: EnvelopeData;
+	span?: JournalSpan;
 }
 
 export interface AddFormState {
@@ -106,8 +109,35 @@ export interface AddFormState {
 	amount1?: number;
 	account2?: string;
 	amount2?: number;
+	party?: string;          // the other person, for the e-transfer presets
+	note?: string;           // free text appended to the title as a ; comment
+	_preset?: string;
 	_predicted?: PredictedPosting | null;
 	_amount2edited?: boolean;
+}
+
+/** One side of a preset's two postings, as /api/presets returns it.
+ * `account` is what the journal resolved to; `pick` means the form asks and
+ * `prefixes` ("|"-separated) filters the choices. */
+export interface PresetLeg {
+	prefixes: string;
+	label: string;
+	pick: boolean;
+	account: string;
+}
+
+/** A named transaction shape. `debit` takes the positive amount, `credit` the
+ * negative one — the order the add form already stores them in. */
+export interface Preset {
+	id: string;
+	label: string;
+	free_form: boolean;
+	primary: boolean;
+	asks_party?: boolean;
+	title?: string;
+	debit?: PresetLeg | null;
+	credit?: PresetLeg | null;
+	source?: string;
 }
 
 export interface PredictedPosting {
@@ -120,7 +150,38 @@ export interface PredictedPosting {
 export type DetailContent =
 	| { kind: 'transaction'; txn: Transaction }
 	| { kind: 'envelope'; envId: string }
-	| { kind: 'new-envelope' };
+	| { kind: 'new-envelope' }
+	| { kind: 'reconcile' };
+
+export type ReconcileKind =
+	| 'assigned_twice'
+	| 'amount_differs'
+	| 'dismissed'
+	| 'not_in_journal'
+	| 'unscanned'
+	| 'pending';
+
+export interface ReconcileItem {
+	key: string;
+	date: string;
+	description: string;
+	kind: ReconcileKind;
+	journal: number;
+	envelopes: number;
+	gap: number;
+	txn_id: string | null;
+	envelope: string | null;
+}
+
+export interface ReconcileData {
+	gap: number;
+	envelope_total: number;
+	hledger_total: number;
+	items: ReconcileItem[];
+	reviewed: number;
+	unlinked_adjustments: number;
+	store_mismatch: number;
+}
 
 export interface InboxSuggestion {
 	description: string;
@@ -170,4 +231,14 @@ export interface JournalInfo {
 	active: boolean;
 	inbox: boolean;
 	demo: boolean;
+}
+
+/** What the API reports about the code it is running (GET /api/version). */
+export interface VersionInfo {
+	version: string;
+	commit: string;
+	commit_full: string;
+	branch: string;
+	committed_at: string;
+	dirty: boolean;
 }

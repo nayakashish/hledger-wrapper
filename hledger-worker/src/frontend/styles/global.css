@@ -15,7 +15,7 @@
 }
 
 body {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   background: var(--bg);
   color: var(--text);
   min-height: 100vh;
@@ -88,7 +88,7 @@ header h1 span { font-weight: 600; color: var(--accent); }
 }
 
 .sync-btn {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.4px;
@@ -127,7 +127,7 @@ nav {
 }
 
 nav button {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.3px;
@@ -194,6 +194,7 @@ nav button:hover:not(.active) { color: var(--text); }
 .amount-positive { color: var(--positive); }
 .amount-negative { color: var(--negative); }
 .amount-neutral  { color: var(--text); }
+.amount-muted    { color: var(--text-muted); }
 
 /* ── Cards ── */
 .card {
@@ -355,7 +356,7 @@ nav button:hover:not(.active) { color: var(--text); }
 }
 
 .month-select {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 12px;
   font-weight: 500;
   background: var(--surface);
@@ -375,7 +376,7 @@ nav button:hover:not(.active) { color: var(--text); }
 .search-wrap { position: relative; margin-bottom: 14px; }
 
 .search-input {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 13px;
   font-weight: 400;
   width: 100%;
@@ -476,7 +477,7 @@ nav button:hover:not(.active) { color: var(--text); }
 .adv-field { display: flex; flex-direction: column; gap: 7px; }
 
 .adv-label {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -490,7 +491,7 @@ nav button:hover:not(.active) { color: var(--text); }
 
 .adv-date-input,
 .adv-select {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 13px;
   font-weight: 400;
   width: 100%;
@@ -519,7 +520,7 @@ nav button:hover:not(.active) { color: var(--text); }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 11px;
   font-weight: 500;
   background: rgba(42, 147, 140, 0.12);
@@ -546,7 +547,7 @@ nav button:hover:not(.active) { color: var(--text); }
 .filter-chip-remove:hover { opacity: 1; }
 
 .filter-clear-all {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 11px;
   font-weight: 500;
   background: none;
@@ -613,11 +614,16 @@ nav button:hover:not(.active) { color: var(--text); }
   padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px;
   z-index: 600;
   letter-spacing: 0.3px;
+  /* One line: the header offset below assumes it */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .offline-banner.visible { display: block; }
+.offline-banner.server { background: #f2b544; color: #2e2e2e; }
 
-body.is-offline header {
+body.has-banner header {
   padding-top: calc(28px + env(safe-area-inset-top, 0px) + 37px) !important;
 }
 
@@ -641,6 +647,28 @@ body.is-offline header {
 }
 
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* Toasts with an action take touches, so they can also be swiped down
+   and away when they cover something. Plain toasts let taps
+   through and need no gesture. */
+.toast.show.has-action {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.toast-action {
+  margin-left: 16px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 
 /* ── Add sheet ── */
 .add-sheet {
@@ -680,7 +708,7 @@ body.is-offline header {
 }
 
 .add-back, .add-close {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -725,7 +753,7 @@ body.is-offline header {
 .step-options { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
 
 .step-option {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 14px;
   font-weight: 400;
   background: var(--surface);
@@ -745,8 +773,28 @@ body.is-offline header {
 
 .step-option:hover, .step-option.selected { border-color: var(--accent); background: #f0efe9; }
 
+/* The common path in the preset picker. Teal, not the accent ink, so it reads
+   as "start here" rather than as already-selected. */
+.step-option.primary { border-color: var(--teal); box-shadow: inset 2px 0 0 var(--teal); }
+.step-option.primary:hover { border-color: var(--teal); background: #eef6f5; }
+
+/* "optional" tag beside a step's field label. */
+.step-optional { font-size: 10px; font-weight: 300; color: var(--text-muted); text-transform: lowercase; }
+
+/* A muted aside under a step's options. */
+.step-hint { font-size: 11px; font-weight: 300; color: var(--text-muted); margin-top: -12px; }
+
+/* The accounts a preset resolved to, under its name. */
+.preset-accounts {
+  display: block;
+  font-size: 11px;
+  font-weight: 300;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
 .step-input {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 15px;
   font-weight: 400;
   width: 100%;
@@ -762,8 +810,12 @@ body.is-offline header {
 
 .step-input:focus { border-color: var(--accent); }
 
+/* A second field on the same step: its label needs air above it, since
+   .step-input only leaves 8px. */
+.step-input + .step-label { margin-top: 14px; }
+
 .step-next {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -820,6 +872,8 @@ body.is-offline header {
   max-height: 220px;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   z-index: 300;
   box-shadow: 0 4px 16px rgba(0,0,0,0.08);
 }
@@ -864,7 +918,7 @@ body.is-offline header {
 
 /* ── Confirm / Cancel buttons ── */
 .confirm-btn {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -885,7 +939,7 @@ body.is-offline header {
 .confirm-btn:disabled { opacity: 0.35; cursor: default; }
 
 .cancel-btn {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 13px;
   font-weight: 500;
   background: none;
@@ -1070,7 +1124,7 @@ body.is-offline header {
 }
 
 .dash-compare-toggle button {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 10px;
   font-weight: 500;
   background: none;
@@ -1087,6 +1141,133 @@ body.is-offline header {
 .dash-compare-toggle button.active {
   background: var(--accent);
   color: #fff;
+}
+
+/* ── Dashboard Month / Year pages ── */
+.period-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.period-title {
+  font-family: 'Montserrat Variable', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  padding: 4px 0;
+  cursor: pointer;
+  transition: color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.period-title.active {
+  color: var(--text);
+  font-weight: 600;
+}
+.period-month,
+.period-pick { justify-self: end; }
+.period-year { justify-self: start; }
+.period-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.period-select {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0 14px 0 0;
+  text-align: right;
+  cursor: pointer;
+}
+/* The year picker sits right of the dots, so it reads left to right. */
+.period-header > .period-pick:last-child { justify-self: start; }
+.period-header > .period-pick:last-child .period-select { text-align: left; }
+.period-chevron {
+  position: absolute;
+  right: 0;
+  font-size: 10px;
+  pointer-events: none;
+}
+.swipe-dots {
+  display: flex;
+  justify-content: center;
+}
+.swipe-dot {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.swipe-dot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.swipe-dot.active::after {
+  width: 16px;
+  background: var(--accent);
+}
+.swipe-track {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  transition: height 0.2s ease;
+}
+.swipe-track::-webkit-scrollbar { display: none; }
+.swipe-page {
+  flex: 0 0 100%;
+  min-width: 0;
+  align-self: flex-start;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* ── Dashboard year review ── */
+.year-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px 12px;
+}
+.year-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.year-stat-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.year-stat-value {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.share-amount {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  min-width: 64px;
+  text-align: right;
+  flex-shrink: 0;
 }
 
 /* ── Verse card ── */
@@ -1179,7 +1360,7 @@ body.is-offline header {
   margin-bottom: 10px;
 }
 .cat-pill {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 10px;
   font-weight: 500;
   border: 1px solid var(--border);
@@ -1455,7 +1636,7 @@ body.is-offline header {
 }
 
 .report-tab {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -1492,7 +1673,7 @@ body.is-offline header {
 }
 
 .coa-toggle-all {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -1559,7 +1740,7 @@ body.is-offline header {
 }
 
 .env-btn {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -1694,7 +1875,7 @@ body.is-offline header {
 .env-detail-actions { display: flex; gap: 8px; margin-bottom: 16px; }
 
 .env-detail-btn {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -1732,7 +1913,7 @@ body.is-offline header {
 }
 
 .env-inline-input {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 15px;
   width: 100%;
   border: 1px solid var(--border);
@@ -1748,7 +1929,7 @@ body.is-offline header {
 .env-inline-input:focus { border-color: var(--accent); }
 
 .env-inline-select {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 13px;
   width: 100%;
   border: 1px solid var(--border);
@@ -1765,7 +1946,7 @@ body.is-offline header {
 .env-inline-select:focus { border-color: var(--accent); }
 
 .env-inline-submit {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -1840,7 +2021,7 @@ body.is-offline header {
 .assign-title { font-size: 15px; font-weight: 600; color: var(--accent); letter-spacing: -0.2px; }
 
 .assign-close {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1891,7 +2072,7 @@ body.is-offline header {
 }
 
 .assign-split-input {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 14px;
   font-weight: 500;
   width: 90px;
@@ -1919,7 +2100,7 @@ body.is-offline header {
 .assign-remainder.warn { color: var(--negative); font-weight: 500; }
 
 .assign-confirm {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -1942,7 +2123,7 @@ body.is-offline header {
 .assign-confirm.inbox-post { background: var(--teal); }
 
 .assign-dismiss {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   font-size: 13px;
   font-weight: 500;
   background: none;
@@ -1988,7 +2169,7 @@ body.is-offline header {
 .alloc-title { font-size: 15px; font-weight: 600; color: var(--accent); letter-spacing: -0.2px; }
 
 .alloc-close {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   background: none;
   border: none;
   font-size: 18px;
@@ -2035,7 +2216,7 @@ body.is-offline header {
 }
 
 .inbox-row {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2138,7 +2319,7 @@ body.is-offline header {
 
 /* ── Settings sheet ─────────────────────────────────────────────────────── */
 .settings-row {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2168,7 +2349,7 @@ body.is-offline header {
 }
 
 .settings-radio {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Montserrat Variable', sans-serif;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2206,3 +2387,120 @@ body.is-offline header {
   line-height: 1.5;
   margin-top: 16px;
 }
+
+/* ── Versions (Settings root, footer) ── */
+/* Reference information rather than a setting, so it sits at the foot of the
+   page instead of trailing the last row. The settings root becomes a flex
+   column purely so the footer can claim the leftover space; the drill-in
+   sections keep normal block layout. */
+.settings-body { display: flex; flex-direction: column; }
+.settings-body .version-footer { margin-top: auto; }
+
+.version-footer {
+  margin-top: 32px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.version-footer .settings-field-label { margin-top: 0; }
+
+.version-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.version-row:last-of-type { border-bottom: none; }
+
+.version-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.version-value { font-size: 13px; font-weight: 500; color: var(--text); }
+
+.version-commit {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 8px;
+}
+
+.version-muted { color: var(--text-muted); font-weight: 300; }
+
+.version-detail {
+  font-size: 11px;
+  font-weight: 300;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.version-mismatch { color: var(--negative); }
+
+/* ── Envelopes vs hledger (reconcile sheet) ── */
+.recon-summary { margin-bottom: 18px; }
+.recon-summary-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+.recon-section-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 10px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase;
+  color: var(--text-muted); margin-bottom: 8px;
+}
+
+.recon-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.recon-item-top { display: flex; justify-content: space-between; gap: 12px; }
+.recon-item-main { min-width: 0; flex: 1; }
+.recon-item-desc { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recon-item-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+.recon-item-amt { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.recon-item-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+.recon-badge {
+  display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: 0.4px;
+  text-transform: uppercase; border-radius: 3px; padding: 2px 6px; white-space: nowrap;
+}
+.recon-badge.assigned_twice { background: #fdecea; color: #b42318; }
+.recon-badge.not_in_journal { background: #fdecea; color: #b42318; }
+.recon-badge.amount_differs { background: #fef3e2; color: #b54708; }
+.recon-badge.dismissed      { background: #f4ebff; color: #6941c6; }
+.recon-badge.pending        { background: #e0f2fe; color: #026aa2; }
+.recon-badge.unscanned      { background: #e0f2fe; color: #026aa2; }
+
+.recon-btn {
+  font-family: 'Montserrat Variable', sans-serif; font-size: 11px; font-weight: 600;
+  letter-spacing: 0.3px; text-transform: uppercase;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 4px; padding: 6px 12px; cursor: pointer;
+}
+.recon-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+.recon-link {
+  font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: 0.3px;
+  background: none; border: none; padding: 0; color: var(--text); cursor: pointer;
+  text-transform: none; text-decoration: underline;
+}
+
+.recon-help-link {
+  display: flex; align-items: center; gap: 6px; margin: 20px auto 0;
+  font-family: inherit; font-size: 12px; color: var(--text-muted);
+  background: none; border: none; cursor: pointer;
+}
+.recon-help-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--text-muted);
+  font-size: 10px; font-weight: 700;
+}
+
+.recon-help h3 { font-size: 12px; font-weight: 600; margin: 18px 0 6px; }
+.recon-help p, .recon-help dd, .recon-help li { font-size: 12px; line-height: 1.5; color: var(--text); }
+.recon-help p { margin: 0 0 8px; }
+.recon-help dl { margin: 0; }
+.recon-help dt { margin-top: 10px; }
+.recon-help dd { margin: 4px 0 0; }
+.recon-help ul { margin: 0; padding-left: 18px; }
+.recon-help li { margin-bottom: 6px; }

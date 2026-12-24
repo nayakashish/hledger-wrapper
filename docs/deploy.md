@@ -184,6 +184,11 @@ Worker does not go through the browser login.
 
 ## 4. Cloudflare Worker — secrets
 
+`wrangler.jsonc` is committed and generic: it holds no email address and no
+domain, so Workers Builds (continuous deployment from GitHub) can deploy with
+it. Everything personal is a secret, and the domain is attached in the
+dashboard (step 5).
+
 ```bash
 cd hledger-worker
 npm install
@@ -199,11 +204,14 @@ wrangler secret put CF_ACCESS_CLIENT_ID
 
 wrangler secret put CF_ACCESS_CLIENT_SECRET
 # → Client Secret from step 3
+
+wrangler secret put FORWARD_VERIFICATION_EMAIL
+# → your own address (Transaction Inbox only)
 ```
 
-Set `FORWARD_VERIFICATION_EMAIL` in the `vars` block of `wrangler.jsonc` to
-your own address. Replace the value already in the file. It is needed only for
-step 6.
+`FORWARD_VERIFICATION_EMAIL` must be a verified destination in Email Routing. The email handler forwards Gmail's
+forwarding-confirmation message to it, and it accepts mail from it as a manual
+forward.
 
 ---
 
@@ -215,9 +223,18 @@ npm run deploy
 # runs: vite build && wrangler deploy
 ```
 
-By default the Worker is deployed to
-`<worker-name>.<your-subdomain>.workers.dev`. For a custom domain, add a Worker
-Route in the Cloudflare dashboard.
+`wrangler.jsonc` turns off the `workers.dev` and preview URLs, because they
+would bypass any Access login on your domain. Attach your domain in the
+dashboard: **Workers & Pages → hledger-worker → Settings → Domains & Routes →
+Add → Custom domain**. Wrangler leaves it alone on later deploys.
+
+### Continuous deployment (optional)
+
+To deploy on every push, connect the repo under **Settings → Build** with
+root directory `hledger-worker`. Builds use the committed `wrangler.jsonc` and
+keep the secrets you set above. Never gitignore `wrangler.jsonc` while builds
+are connected: without it the build deploys a Worker with no secrets and no
+assets.
 
 Put Cloudflare Access in front of the Worker URL too, with a policy that allows
 only you. Step 3 protects the API hostname only; without this, anyone can open
@@ -256,7 +273,7 @@ bank is included. Add a parser for your own bank.
 
 ## 7. Check the whole path
 
-1. Open the Worker URL in a browser.
+1. Open your domain in a browser.
 2. Confirm that the React app loads.
 3. Tap **Sync**. The button spins, then shows a timestamp.
 4. Open the Reports tab and tap **Balance**. Your account tree appears.
@@ -283,6 +300,7 @@ API_BASE_URL=https://api.yourdomain.com
 BEARER_TOKEN=your-token
 CF_ACCESS_CLIENT_ID=your-client-id
 CF_ACCESS_CLIENT_SECRET=your-client-secret
+FORWARD_VERIFICATION_EMAIL=you@example.com
 ```
 
 After you change the bindings in `wrangler.jsonc`:

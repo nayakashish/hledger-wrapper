@@ -2,6 +2,192 @@
 
 Notable changes to the project are documented here. I track versions to have a good return point if I dislike a feature I've added or want to revert to another state. So versioning is not very strict. Follows major.minor, incrementing minor for new features/changes. 
 
+## [Unreleased]
+
+- feat: **Year in review.** Swipe the Dashboard charts sideways to move
+  between the month and the year. Above them, the month and year are named
+  either side of the dots; tap either to switch. The month name is a picker,
+  so the month charts can show any past month. The year page shows the year at a glance (income, spent, net saved, savings rate,
+  transactions), income and spending by month against their average, what
+  was saved each month with a running total, and where the money went by
+  category. A finished journal opens on Year; a journal spanning several
+  years gets a year picker.
+- feat: **Clearer amounts on the Transactions page.** Money in is green with a
+  `+`, spending has a `−`, and transfers are muted with no sign.
+- fix: **Split transactions show the full amount.** Transactions with several
+  expense lines (e.g. fuel + car wash + registration) now show their sum on the
+  Transactions page and in the search total, not just the first line.
+- fix: **Toasts swipe down only.** The toast no longer moves sideways or
+  diagonally; it stays centred and only a pull or flick down dismisses it.
+- fix: **Past-year and multi-year journals work.** The Dashboard, Transactions
+  and Balance drill-down follow the viewed journal's dates instead of today's.
+  A finished journal opens on its last month, its charts and heatmap show that
+  year, and the month picker lists every month the journal has, across years.
+  The Spending Pace card is hidden for a finished journal. New
+  `GET /journal-span` endpoint.
+- fix: **Heatmap includes today.** The daily totals range ended the day
+  before the requested end date.
+- fix: **Switching journals no longer shows the old journal's months** in
+  Transactions or the Balance drill-down.
+
+## [1.12] - 2026-11-11
+
+Undo the last save, a banner when the server is down, a launch screen, and small fixes.
+
+- feat: **Swipe the Undo toast away.** A toast with a button, such as Undo,
+  can be swiped down or sideways to dismiss it when it covers something.
+  A tap on its button still works as before. Plain toasts let taps pass
+  through, so they need no gesture.
+- feat: **Undo the last save.** After saving a transaction or posting an
+  inbox item, the toast shows Undo for 8 seconds. Undo reverts that commit
+  on the server and pushes, and an inbox post goes back to the inbox. The
+  server refuses once anything else has been written, so Undo can never
+  remove later work. A merchant rule saved with an inbox post is now saved
+  before the post, so the post stays undoable.
+- feat: **iOS launch screen.** The home-screen app opens on the `h.` icon with a splash screen rather than blank white loading screen.  
+- feat: **"Can't reach the server" banner.** When the phone is online but
+  the API isn't answering, an amber banner says so, with the last sync time,
+  instead of the app quietly showing old numbers. The red "You are offline"
+  banner still wins when the phone has no network. Any `/api/*` response
+  updates the state, and while the server is down the app checks
+  `/api/health` every minute and on returning to the app, so the banner
+  clears by itself. A failed Sync now says "can't reach the server" instead
+  of a JSON parse error.
+- fix: **The Worker returns a real error when the API is unreachable.** It
+  answered 200 with an error body, so the app couldn't tell a dead server
+  from a reply. It now returns 502, or 504 after 15 seconds with no answer
+  from a hung tunnel.
+- fix: **Montserrat works offline.** The font now ships with the app instead
+  of loading from Google, so the service worker caches it with the other
+  assets and Google no longer gets a request on each load. Weight 700 is now
+  a real bold rather than one the browser fakes.
+- fix: **Phone commits name the transaction.** Entries saved from the add
+  sheet were all committed as `add: transaction unknown`. The commit now
+  takes the date and description from the entry's first line, as in
+  `add: Coffee 2026-01-05`.
+- fix: **The bearer token is compared in constant time** (`hmac.compare_digest`).
+- fix: **Transactions footer says "Tap a row for details"**, which is what a
+  tap does, and a month-loop branch that never changed anything is gone.
+
+## [1.11] - 2026-10-28
+
+Faster startup, fixes to the add form, and query strings kept out of the logs.
+
+- perf: **Faster startup.** The JS needed for first paint drops from 672 kB
+  to 296 kB (201 kB to 91 kB gzipped). The dashboard charts load in their own
+  chunk after the heatmap and summary, React sits in a vendor chunk that
+  survives app-code deploys, and the service worker serves the content-hashed
+  files from its cache without a network round trip. The HTML stays
+  network-first, so a deploy is still picked up on the next open. The font
+  origins are preconnected.
+- fix: **"Today" in the add sheet is today's local date.** The date was built
+  with `toISOString()`, which is UTC, so in the evening "Today" saved
+  tomorrow's date and "Yesterday" saved today. The heatmap's day keys use the
+  same local-date helper.
+- feat: **Heatmap day transactions open in the detail sheet**, and the day list
+  masks income amounts in privacy mode.
+- fix: **Logs no longer record query strings.** `/lookup?description=…` and
+  `/search?q=…` carry payees and search terms. The Worker's observability
+  logs now redact the query string, and the API's access log keeps the
+  method, path and status but drops everything after the `?`.
+- fix: **The add form's account list no longer covers Continue.** A pre-filled
+  account step opened its list of choices on top of the Continue button, so
+  a single tap couldn't advance. A filled-in step
+  now shows its answer with Continue free; tapping the field opens the
+  choices, picking one moves to the next step, and the list closes when the
+  field loses focus. The description step's list closes on blur too.
+- fix: **The add form's suggestion lists scroll again.** Items picked on the
+  first touch, so starting to scroll an account list picked the account
+  under your finger and moved on to the next step. Items now pick on a tap
+  only, and scrolling the list no longer drags the sheet behind it.
+- feat: **`api/update-server.sh` updates the API on the server in one command.**
+  Run it on the server after a merge: it fast-forwards `main`, installs
+  requirements only if they changed, restarts the service only if something
+  under `api/` changed, and polls
+  `/health`. On failure it prints recent service logs and the command to go
+  back to the previous commit. It refuses to run off `main` or with local
+  changes.
+
+## [1.10] - 2026-10-01
+
+Envelope reconciliation: the envelope total stops drifting away from hledger,
+and when it does differ, the app shows which transactions make up the gap.
+
+- **Envelope scan measures what actually left or arrived.** A pending item's
+  amount is now the transaction's net change to assets plus liabilities, the
+  same figure the "vs hledger" indicator compares against. Transactions with
+  more than one expense posting are no longer under-counted, a refund is
+  offered as money back into its expense's envelope instead of a second
+  expense, and moves between your own accounts are skipped instead of waiting
+  to be dismissed.
+- **Envelope transaction ids no longer depend on where an entry sits in the
+  journal.** The id was `date|description|position`, so inserting a
+  back-dated entry shifted every later id and brought already-assigned
+  transactions back as new, which is how they got assigned twice. Ids are now
+  a fingerprint of the entry's date, description, and postings. Existing
+  stores migrate on the first scan.
+- **Explain the gap.** Tapping the "vs hledger" indicator lists the
+  transactions behind the difference, each typed as a duplicate, amount
+  mismatch, dismissed, removed from journal, not scanned, or pending. Fix
+  records an adjustment linked to the transaction so the item clears, and
+  Mark reviewed hides an item until its gap changes. A How to use page in the
+  sheet explains each type. Adjustments accept an optional `txn_id`.
+- **Swipe to close is more reliable on bottom sheets.** A downward drag now
+  counts whenever it starts on the header, or in the body while it is
+  scrolled to the top.
+
+## [1.9] - 2026-09-21
+
+Add-transaction presets — the add button opens on a list of common
+transaction types that arrive with their accounts, signs, and titles already
+decided, so the usual entry is a date and an amount (#20). Also the monthly
+income/expenses chart and the inbox preview fix found alongside it.
+
+- **Preset picker on the add sheet.** Regular expense, pay credit card,
+  transfer between accounts, receive e-transfer, send e-transfer, plus
+  "Something else…" for the original seven-step flow, which is unchanged.
+  Every preset takes one positive amount — the account receiving it is always
+  the first posting, so the second is its inverse and there is no second
+  amount to enter — and every preset still ends at the same editable preview
+- **A preset names a transaction shape, never an account.** "Pay credit card"
+  is a positive `liabilities:` posting against a negative `assets:` one, and
+  the accounts come back from the journal, which already records them. No
+  personal account name enters the app repo and every preset works on any
+  journal. Titles come from the matched transaction, which is the only way to
+  recover wording that no account name contains
+- Added `GET /presets`, resolving every preset in one journal scan and
+  reporting whether each answer came from history or the stored fallback. A
+  description hint separates shapes that collide — a received e-transfer and a
+  paycheque are both "asset up, income down", and only the wording tells them
+  apart
+- Added a `presets.json` sidecar in the journal folder, the fallback for a
+  journal too new to infer from. Seeded on journal switch from the journal
+  being left, and committed so other devices get the same answer: January
+  works because December already answered. Best-effort — a failed seed costs
+  a preset its preselected account and never blocks the switch
+- Presets with no title template (regular expense, account transfer) ask for
+  a description; the e-transfer presets take an optional note alongside the
+  name, appended to the title as an hledger inline comment. Where a
+  description lookup matches, it preselects the sides the form would otherwise
+  ask about, but never overrides a side the preset already resolved
+- **Refactor:** one journal-history lookup module (`app/prediction.py`) now
+  backs `/lookup`, `/descriptions`, and the preset resolution, which asked the
+  same question of the same scan with three different predicates. The inbox
+  suggester is the remaining caller and moves onto it next — that is what will
+  let its hardcoded account names go
+- **Refactor:** one `EntryPreview` component now backs the entry textarea in
+  both the add sheet and the inbox review, which had drifted into two
+  behaviours
+- Fixed the inbox entry preview swallowing the first tap: it sat behind
+  `readOnly` and flipped the flag without focusing anything, so the tap
+  produced no cursor and no keyboard and read as dead. Unlocking and focusing
+  now happen together
+- Added a monthly income/expenses chart to the dashboard, above the category
+  comparison — one bar per month, switchable between expenses (the default)
+  and income, with the YTD total and monthly average beneath it
+- Pinned the Worker to its custom domain in `wrangler.jsonc`, and bumped the
+  API's pinned dependency versions to what the server runs
+
 ## [1.8] - 2026-08-08
 
 Journal switching — pick which journal is active from inside the app, for users

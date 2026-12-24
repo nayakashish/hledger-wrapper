@@ -1,6 +1,7 @@
-import { useState, useRef, useCallback, useMemo } from 'react';
-import { extractAmount, fmtAmount, amountClass, currentMonth } from '../../utils/format';
-import type { Transaction } from '../../types';
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import { extractAmount, txnAmount, fmtAmount, amountClass } from '../../utils/format';
+import { useJournalDates } from '../../context/JournalSpanContext';
+import type { Posting, Transaction } from '../../types';
 import MaskedAmount from '../MaskedAmount';
 import { CloseIcon } from '../Icons';
 
@@ -8,10 +9,9 @@ interface Props {
 	data: Transaction[] | null;
 	accounts: string[];
 	isActive: boolean;
+	syncKey: number;
 	onTxnClick: (txn: Transaction) => void;
 }
-
-const START_YEAR = 2026;
 
 interface SearchFilters {
 	q: string;
@@ -24,25 +24,10 @@ function filtersEmpty(f: SearchFilters): boolean {
 	return !f.q.trim() && f.accounts.length === 0 && !f.from && !f.to;
 }
 
-function buildMonthKeys(): string[] {
-	const now = new Date();
-	const endYear = now.getFullYear();
-	const endMonth = now.getMonth() + 1;
-	const keys: string[] = [];
-	for (let y = endYear; y >= START_YEAR; y--) {
-		const mStart = y === endYear ? endMonth : 12;
-		const mEnd = y === START_YEAR ? 1 : 1;
-		for (let m = mStart; m >= mEnd; m--) {
-			keys.push(y + '-' + String(m).padStart(2, '0'));
-		}
-	}
-	return keys;
-}
-
-export default function TransactionsView({ data, accounts, isActive, onTxnClick }: Props) {
-	const monthKeys = buildMonthKeys();
-	const latestMonth = currentMonth();
-	const [selectedMonth, setSelectedMonth] = useState(latestMonth);
+export default function TransactionsView({ data, accounts, isActive, syncKey, onTxnClick }: Props) {
+	const { months, refMonth } = useJournalDates();
+	const monthKeys = useMemo(() => [...months].reverse(), [months]);
+	const [selectedMonth, setSelectedMonth] = useState(refMonth);
 	const [searchQuery, setSearchQuery] = useState('');
 	const [selectedAccounts, setSelectedAccounts] = useState<string[]>([]);
 	const [dateFrom, setDateFrom] = useState('');
@@ -162,6 +147,19 @@ export default function TransactionsView({ data, accounts, isActive, onTxnClick 
 		}
 	}, [hasActiveFilters]);
 
+	// A sync or journal switch brings new data. Keep the chosen month if this
+	// journal has it, refetched; otherwise go back to the reference month.
+	useEffect(() => {
+		if (syncKey === 0) return;
+		setMonthlyTxns(null);
+		if (selectedMonth !== refMonth && months.includes(selectedMonth)) {
+			void handleMonthChange(selectedMonth);
+		} else {
+			setSelectedMonth(refMonth);
+		}
+		// Runs once per sync, with the span that sync loaded.
+	}, [syncKey]);
+
 	const displayTxns = hasActiveFilters
 		? searchResults
 		: (monthlyTxns ?? (data ? data.filter(t => (t.tdate || '').startsWith(selectedMonth)) : null));
@@ -171,7 +169,7 @@ export default function TransactionsView({ data, accounts, isActive, onTxnClick 
 		let sum = 0;
 		let commodity = '$';
 		for (const txn of searchResults) {
-			const { val, commodity: com } = extractAmount(txn.tpostings?.[0]?.pamount);
+			const { val, commodity: com } = txnAmount(txn.tpostings || []);
 			sum += val;
 			commodity = com || commodity;
 		}
@@ -330,13 +328,31 @@ export default function TransactionsView({ data, accounts, isActive, onTxnClick 
 					/>
 
 					<div className="view-footer">
-						Data shown via <code>hledger print -p YYYY-MM</code>. Tap any row to expand.
+						Data shown via <code>hledger print -p YYYY-MM</code>. Tap a row for details.
 					</div>
 				</>
 			)}
 		</div>
 	);
 }
+
+type TxnKind = 'in' | 'out' | 'transfer';
+
+// Classified by account name: the sign of the first posting depends on posting order.
+function txnKind(postings: Posting[]): TxnKind {
+	const under = (root: string) => postings.filter(p => (p.paccount || '').split(':')[0] === root);
+	if (under('income').length > 0) return 'in';
+	const expenses = under('expenses');
+	if (expenses.length === 0) return 'transfer';
+	const spent = expenses.reduce((sum, p) => sum + extractAmount(p.pamount).val, 0);
+	return spent < 0 ? 'in' : 'out';
+}
+
+const KIND_STYLE: Record<TxnKind, { sign: string; className: string }> = {
+	in: { sign: '+', className: 'amount-positive' },
+	out: { sign: '−', className: 'amount-neutral' },
+	transfer: { sign: '', className: 'amount-muted' },
+};
 
 function TxnList({
 	txns,
@@ -356,18 +372,21 @@ function TxnList({
 			{txns.map((txn, i) => {
 				const desc = txn.tdescription || txn.tpayee || '—';
 				const postings = txn.tpostings || [];
-				const { val, commodity } = extractAmount(postings[0]?.pamount);
+				const { val, commodity } = txnAmount(postings);
 				const accountNames = postings.map(p => p.paccount || '').filter(Boolean).join(' · ');
 				const isIncome = postings.some(p => (p.paccount || '').startsWith('income'));
+				const { sign, className } = KIND_STYLE[txnKind(postings)];
+				const amountClassName = `txn-amount ${className}`;
 				return (
 					<div key={i} className="txn" onClick={() => onTxnClick(txn)}>
 						<div className="txn-top">
 							<span className="txn-desc">{desc}</span>
 							{isIncome ? (
-								<MaskedAmount value={val} commodity={commodity} className={`txn-amount ${amountClass(val)}`} />
+								<MaskedAmount value={Math.abs(val)} commodity={commodity} prefix={sign} className={amountClassName} />
 							) : (
-								<span className={`txn-amount ${amountClass(val)}`}>
-									{fmtAmount(val, commodity)}
+								<span className={amountClassName}>
+									{sign}
+									{fmtAmount(Math.abs(val), commodity)}
 								</span>
 							)}
 						</div>

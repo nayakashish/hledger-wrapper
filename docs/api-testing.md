@@ -54,7 +54,7 @@ break silently during a refactor.
 | Area | File | What it exercises |
 |------|------|--------------------|
 | Auth | `test_auth.py` | Missing/wrong/valid bearer token, unset server secret |
-| Reports | `test_reports.py` | Balance/income/monthly passthrough, month filtering, search, chart-of-accounts source selection, daily-totals aggregation |
+| Reports | `test_reports.py` | Balance/income/monthly passthrough, month filtering, journal span and reference date, search, chart-of-accounts source selection, daily-totals aggregation |
 | Journal | `test_journal.py` | Structured vs. raw-entry adds, commit/push ordering, rollback on push failure, descriptions/lookup autocomplete, sync |
 | Envelopes | `test_envelopes.py` | Scan/dedup, expense drain, income splits, transfers, adjustments, create/delete, protected-envelope and non-zero-balance guards |
 | Inbox | `test_inbox.py` | Ingest + three dedup paths (message id, pending, journal match), suggestion attachment, post/dismiss, merchant rules |

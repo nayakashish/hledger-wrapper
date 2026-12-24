@@ -99,7 +99,7 @@ def fake_hledger(env, monkeypatch):
     monkeypatch.setattr("app.hledger.run_hledger_file", fake_file)
     monkeypatch.setattr("app.routers.reports.run_hledger", fake)
     monkeypatch.setattr("app.routers.reports.run_hledger_file", fake_file)
-    monkeypatch.setattr("app.routers.journal.run_hledger", fake)
+    monkeypatch.setattr("app.prediction.run_hledger", fake)
     monkeypatch.setattr("app.routers.envelopes.run_hledger", fake)
     monkeypatch.setattr("app.routers.inbox.run_hledger", fake)
     monkeypatch.setattr("app.routers.inbox.run_hledger_file", fake_file)
@@ -115,6 +115,7 @@ class FakeGit:
         self.calls: list[tuple] = []
         self.fail_on: str | None = None
         self.head = "deadbeefcafe"
+        self.messages: dict[str, str] = {}  # sha -> full commit message, for `log`
 
     def __call__(self, *args):
         self.calls.append(args)
@@ -124,6 +125,8 @@ class FakeGit:
             return self.head + "\n"
         if args and args[0] == "pull":
             return "Already up to date.\n"
+        if args and args[0] == "log":
+            return self.messages.get(args[-1], "")
         return ""
 
 

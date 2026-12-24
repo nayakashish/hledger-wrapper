@@ -916,6 +916,29 @@ body.has-banner header {
 
 .preview-entry:focus { border-color: var(--accent); }
 
+/* hledger's check message under the preview: keeps its caret diagram aligned. */
+.check-error {
+  background: #fdf0ef;
+  border-radius: var(--radius);
+  padding: 12px;
+  margin: -4px 0 16px;
+}
+.check-error-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--negative);
+  margin-bottom: 8px;
+}
+.check-error-detail {
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--negative);
+  margin: 0;
+  white-space: pre;
+  overflow-x: auto;
+}
+
 /* ── Confirm / Cancel buttons ── */
 .confirm-btn {
   font-family: 'Montserrat Variable', sans-serif;

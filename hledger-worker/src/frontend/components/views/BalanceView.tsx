@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { extractAmount, fmtAmount, amountClass } from '../../utils/format';
-import { currentMonth } from '../../utils/format';
+import { useJournalDates } from '../../context/JournalSpanContext';
 import { usePrivacy } from '../../context/PrivacyContext';
 import type { Amount, BalanceRow, Transaction } from '../../types';
 
@@ -34,11 +34,14 @@ function BalanceContent({ data, onTxnClick }: { data: BalanceRow[][], onTxnClick
 	const [txnsByMonth, setTxnsByMonth] = useState<Record<string, Transaction[]>>({});
 	const [loading, setLoading] = useState(false);
 
-	const month = currentMonth();
+	const month = useJournalDates().refMonth;
 
+	// New data comes from a sync or a journal switch, so fetched month lists
+	// may belong to the old state or another journal.
 	useEffect(() => {
 		setExpandedAccounts(new Set());
 		setExpandedTxns(null);
+		setTxnsByMonth({});
 	}, [data]);
 
 	// row[3] has the leaf account's own amount (flat mode: only leaf accounts are returned)

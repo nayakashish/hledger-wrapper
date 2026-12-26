@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Security
 
@@ -9,6 +9,50 @@ from ..config import get_settings
 from ..hledger import run_hledger, run_hledger_file
 
 router = APIRouter()
+
+
+def _journal_span() -> tuple[date | None, date | None]:
+    """First and last transaction dates in the active journal, or (None, None) when it has none."""
+    output = run_hledger("print", "--output-format", "json")
+    try:
+        txns = json.loads(output)
+    except json.JSONDecodeError:
+        return None, None
+    dates = []
+    for txn in txns:
+        try:
+            dates.append(date.fromisoformat(txn.get("tdate", "")))
+        except (TypeError, ValueError):
+            continue
+    if not dates:
+        return None, None
+    return min(dates), max(dates)
+
+
+def _reference_date(first: date | None, last: date | None, today: date) -> tuple[date, bool]:
+    """The date the app treats as "now" for this journal, and whether the journal is live.
+
+    Live means today falls between the first entry and the end of the last
+    entry's year, so the gap before a new month's first entry still counts.
+    A finished journal is viewed as of its last entry.
+    """
+    if first is None or last is None:
+        return today, True
+    if first <= today <= date(last.year, 12, 31):
+        return today, True
+    return last, False
+
+
+def _parse_date(value: str | None) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def _reference_today() -> date:
+    first, last = _journal_span()
+    return _reference_date(first, last, date.today())[0]
 
 
 @router.get("/balance")
@@ -39,10 +83,24 @@ def get_monthly_detail(token: str = Security(verify_token)):
     return {"raw": output}
 
 
+@router.get("/journal-span")
+def get_journal_span(token: str = Security(verify_token)):
+    """First and last transaction dates, the reference date the app uses as "now", and whether the journal is live."""
+    first, last = _journal_span()
+    ref, live = _reference_date(first, last, date.today())
+    return {
+        "first": first.isoformat() if first else None,
+        "last": last.isoformat() if last else None,
+        "ref_date": ref.isoformat(),
+        "live": live,
+    }
+
+
 @router.get("/transactions")
 def get_transactions(month: str = None, token: str = Security(verify_token)):
     """
-    Transactions for a given month (YYYY-MM). If no month given, returns current month.
+    Transactions for a given month (YYYY-MM). If no month given, returns the
+    month of the journal's reference date (see /journal-span).
     hledger date filter: YYYY-MM-01..YYYY-MM+1-01
     """
     if month:
@@ -51,8 +109,8 @@ def get_transactions(month: str = None, token: str = Security(verify_token)):
         except (ValueError, IndexError):
             raise HTTPException(status_code=400, detail="month must be YYYY-MM format")
     else:
-        today = date.today()
-        year, mon = today.year, today.month
+        ref = _reference_today()
+        year, mon = ref.year, ref.month
 
     # Build next month for end of range
     if mon == 12:
@@ -154,21 +212,20 @@ def get_accounts(token: str = Security(verify_token)):
 
 
 @router.get("/daily-totals")
-def get_daily_totals(from_date: str = None, token: str = Security(verify_token)):
+def get_daily_totals(from_date: str = None, to_date: str = None, token: str = Security(verify_token)):
     """
-    Returns transaction counts and absolute totals per day from from_date to today.
-    Defaults to Jan 1 of the current year.
+    Returns transaction counts and absolute totals per day, from_date to to_date inclusive.
+    Defaults run from 1 January of the reference year to the reference date (see /journal-span).
     Response: [{ date: "YYYY-MM-DD", count: int, total: float }, ...]
     """
-    today = date.today()
-    if from_date:
-        try:
-            start = date.fromisoformat(from_date)
-        except ValueError:
-            start = date(today.year, 1, 1)
-    else:
-        start = date(today.year, 1, 1)
-    date_filter = f"{start.isoformat()}..{today.isoformat()}"
+    start = _parse_date(from_date)
+    end = _parse_date(to_date)
+    if start is None or end is None:
+        ref = _reference_today()
+        start = start or date(ref.year, 1, 1)
+        end = end or ref
+    # hledger's period end is exclusive.
+    date_filter = f"{start.isoformat()}..{(end + timedelta(days=1)).isoformat()}"
 
     output = run_hledger("print", "--output-format", "json", "-p", date_filter)
     try:

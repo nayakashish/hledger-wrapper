@@ -1,5 +1,6 @@
-import { useState, useRef, useCallback, useMemo } from 'react';
-import { extractAmount, txnAmount, fmtAmount, amountClass, currentMonth } from '../../utils/format';
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import { extractAmount, txnAmount, fmtAmount, amountClass } from '../../utils/format';
+import { useJournalDates } from '../../context/JournalSpanContext';
 import type { Posting, Transaction } from '../../types';
 import MaskedAmount from '../MaskedAmount';
 import { CloseIcon } from '../Icons';
@@ -8,10 +9,9 @@ interface Props {
 	data: Transaction[] | null;
 	accounts: string[];
 	isActive: boolean;
+	syncKey: number;
 	onTxnClick: (txn: Transaction) => void;
 }
-
-const START_YEAR = 2026;
 
 interface SearchFilters {
 	q: string;
@@ -24,24 +24,10 @@ function filtersEmpty(f: SearchFilters): boolean {
 	return !f.q.trim() && f.accounts.length === 0 && !f.from && !f.to;
 }
 
-function buildMonthKeys(): string[] {
-	const now = new Date();
-	const endYear = now.getFullYear();
-	const endMonth = now.getMonth() + 1;
-	const keys: string[] = [];
-	for (let y = endYear; y >= START_YEAR; y--) {
-		const mStart = y === endYear ? endMonth : 12;
-		for (let m = mStart; m >= 1; m--) {
-			keys.push(y + '-' + String(m).padStart(2, '0'));
-		}
-	}
-	return keys;
-}
-
-export default function TransactionsView({ data, accounts, isActive, onTxnClick }: Props) {
-	const monthKeys = buildMonthKeys();
-	const latestMonth = currentMonth();
-	const [selectedMonth, setSelectedMonth] = useState(latestMonth);
+export default function TransactionsView({ data, accounts, isActive, syncKey, onTxnClick }: Props) {
+	const { months, refMonth } = useJournalDates();
+	const monthKeys = useMemo(() => [...months].reverse(), [months]);
+	const [selectedMonth, setSelectedMonth] = useState(refMonth);
 	const [searchQuery, setSearchQuery] = useState('');
 	const [selectedAccounts, setSelectedAccounts] = useState<string[]>([]);
 	const [dateFrom, setDateFrom] = useState('');
@@ -160,6 +146,19 @@ export default function TransactionsView({ data, accounts, isActive, onTxnClick 
 			setMonthLoading(false);
 		}
 	}, [hasActiveFilters]);
+
+	// A sync or journal switch brings new data. Keep the chosen month if this
+	// journal has it, refetched; otherwise go back to the reference month.
+	useEffect(() => {
+		if (syncKey === 0) return;
+		setMonthlyTxns(null);
+		if (selectedMonth !== refMonth && months.includes(selectedMonth)) {
+			void handleMonthChange(selectedMonth);
+		} else {
+			setSelectedMonth(refMonth);
+		}
+		// Runs once per sync, with the span that sync loaded.
+	}, [syncKey]);
 
 	const displayTxns = hasActiveFilters
 		? searchResults

@@ -1,3 +1,5 @@
+import type { JournalSpan } from './utils/journalSpan';
+
 export interface AmountQuantity {
 	decimalMantissa: number;
 	decimalPlaces: number;
@@ -97,6 +99,7 @@ export interface AppCache {
 	monthly?: MonthlyData;
 	transactions?: Transaction[];
 	envelopes?: EnvelopeData;
+	span?: JournalSpan;
 }
 
 export interface AddFormState {

@@ -11,6 +11,14 @@ Notable changes to the project are documented here. I track versions to have a g
   preview, and nothing is committed. Fix the entry and save again.
 - feat: **Save only once.** Retrying a save that showed "Failed to save" but
   actually went through no longer adds a second copy.
+- feat: **Year in review.** Swipe the Dashboard charts sideways to move
+  between the month and the year. Above them, the month and year are named
+  either side of the dots; tap either to switch. The month name is a picker,
+  so the month charts can show any past month. The year page shows the year at a glance (income, spent, net saved, savings rate,
+  transactions), income and spending by month against their average, what
+  was saved each month with a running total, and where the money went by
+  category. A finished journal opens on Year; a journal spanning several
+  years gets a year picker.
 - feat: **Clearer amounts on the Transactions page.** Money in is green with a
   `+`, spending has a `−`, and transfers are muted with no sign.
 - fix: **Split transactions show the full amount.** Transactions with several
@@ -18,6 +26,16 @@ Notable changes to the project are documented here. I track versions to have a g
   Transactions page and in the search total, not just the first line.
 - fix: **Toasts swipe down only.** The toast no longer moves sideways or
   diagonally; it stays centred and only a pull or flick down dismisses it.
+- fix: **Past-year and multi-year journals work.** The Dashboard, Transactions
+  and Balance drill-down follow the viewed journal's dates instead of today's.
+  A finished journal opens on its last month, its charts and heatmap show that
+  year, and the month picker lists every month the journal has, across years.
+  The Spending Pace card is hidden for a finished journal. New
+  `GET /journal-span` endpoint.
+- fix: **Heatmap includes today.** The daily totals range ended the day
+  before the requested end date.
+- fix: **Switching journals no longer shows the old journal's months** in
+  Transactions or the Balance drill-down.
 
 ## [1.12] - 2026-11-11
 

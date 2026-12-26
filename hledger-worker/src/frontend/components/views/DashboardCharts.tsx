@@ -3,90 +3,18 @@ import {
 	BarChart, Bar,
 	XAxis, YAxis, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { extractAmount } from '../../utils/format';
+import { extractAmount, shortMonth, fmtK } from '../../utils/format';
+import { buildMonthPoints } from '../../utils/yearSummary';
+import type { MonthPoint as ChartPoint } from '../../utils/yearSummary';
+import { TEAL, CORAL, TEAL_PALETTE, DARK_TEAL, TOOLTIP_STYLE } from './chartTheme';
 import { usePrivacy } from '../../context/PrivacyContext';
 import MaskedAmount from '../MaskedAmount';
+import { useJournalDates } from '../../context/JournalSpanContext';
+import { monthRange } from '../../utils/journalSpan';
 import type { DailyTotal, MonthlyData } from '../../types';
 
 // The dashboard's charts, split out of DashboardView so recharts (about half
 // the bundle) loads after the heatmap and summary have painted.
-
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const TEAL = '#2a938c';
-const CORAL = '#c0392b';
-
-const TEAL_PALETTE = ['#1a6560', '#2a938c', '#3aada6', '#5db8b2', '#84ccc8', '#b8dbd9'];
-const DARK_TEAL = TEAL_PALETTE[0];
-
-const TOOLTIP_STYLE = {
-	fontSize: 11,
-	background: 'var(--surface)',
-	border: '1px solid var(--border)',
-	borderRadius: 6,
-};
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-function ytdMonths(): string[] {
-	const months: string[] = [];
-	const now = new Date();
-	for (let m = 0; m <= now.getMonth(); m++) {
-		months.push(`${now.getFullYear()}-${String(m + 1).padStart(2, '0')}`);
-	}
-	return months;
-}
-
-function shortMonth(ym: string): string {
-	return new Date(ym + '-01T00:00:00').toLocaleDateString('en-CA', { month: 'short' });
-}
-
-function fmtK(v: number): string {
-	if (Math.abs(v) >= 1000) return (v / 1000).toFixed(1) + 'k';
-	return String(Math.round(v));
-}
-
-// ── Chart data builder ────────────────────────────────────────────────────────
-
-interface ChartPoint {
-	month: string;
-	ym: string;
-	income: number;
-	expenses: number;
-	net: number;
-}
-
-function buildYtdChartData(monthly: MonthlyData | null): ChartPoint[] {
-	const months = ytdMonths();
-	const income: Record<string, number> = {};
-	const expenses: Record<string, number> = {};
-
-	if (monthly) {
-		monthly.prRows.forEach(row => {
-			const name = row.prrName;
-			const isIncome = name.startsWith('income');
-			const isExpense = name.startsWith('expenses');
-			if (!isIncome && !isExpense) return;
-			monthly.prDates.forEach((dateRange, idx) => {
-				const ym = dateRange[0]?.contents?.slice(0, 7) ?? '';
-				if (!months.includes(ym)) return;
-				const { val } = extractAmount(row.prrAmounts?.[idx] ?? []);
-				if (isIncome) income[ym] = (income[ym] ?? 0) + Math.abs(val);
-				if (isExpense) expenses[ym] = (expenses[ym] ?? 0) + Math.abs(val);
-			});
-		});
-	}
-
-	return months.map(ym => ({
-		month: shortMonth(ym),
-		ym,
-		income: income[ym] ?? 0,
-		expenses: expenses[ym] ?? 0,
-		net: (income[ym] ?? 0) - (expenses[ym] ?? 0),
-	}));
-}
-
-
 
 type CompareMode = 'last-month' | 'rolling-avg';
 
@@ -518,24 +446,30 @@ function EndOfMonthRecap({
 	chartData,
 	monthly,
 	dailyTotals,
+	isLive,
 }: {
 	chartData: ChartPoint[];
 	monthly: MonthlyData;
 	dailyTotals: DailyTotal[] | null;
+	isLive: boolean;
 }) {
 	const { privacyMode } = usePrivacy();
 	const today = new Date();
 	const dayOfMonth = today.getDate();
 	const currentYm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
-	const reportYm = (dayOfMonth <= 21 && chartData.length >= 2)
-		? chartData[chartData.length - 2].ym
-		: currentYm;
+	// A finished journal recaps its last month; the live one keeps the
+	// last-month-until-the-21st rule.
+	const reportYm = !isLive
+		? chartData[chartData.length - 1]?.ym
+		: (dayOfMonth <= 21 && chartData.length >= 2)
+			? chartData[chartData.length - 2].ym
+			: currentYm;
 
 	const reportData = chartData.find(d => d.ym === reportYm);
 	if (!reportData) return null;
 
-	const isCurrentMonth = reportYm === currentYm;
+	const isCurrentMonth = isLive && reportYm === currentYm;
 	const monthName = new Date(reportYm + '-01T00:00:00').toLocaleDateString('en-CA', { month: 'long' });
 	const heading = isCurrentMonth ? `${monthName} so far` : `${monthName} Recap`;
 
@@ -620,19 +554,25 @@ export default function DashboardCharts({
 	monthly,
 	monthlyDetail,
 	dailyTotals,
+	month,
 }: {
 	monthly: MonthlyData;
 	monthlyDetail: MonthlyData | null;
 	dailyTotals: DailyTotal[] | null;
+	/** The month on show (YYYY-MM); the charts run from January of its year to it. */
+	month: string;
 }) {
-	const ytdMonthsList = useMemo(ytdMonths, []);
-	const chartData = useMemo(() => buildYtdChartData(monthly), [monthly]);
+	const { isLive, refMonth } = useJournalDates();
+	const ytdMonthsList = useMemo(() => monthRange(`${month.slice(0, 4)}-01`, month), [month]);
+	const chartData = useMemo(() => buildMonthPoints(monthly, ytdMonthsList), [monthly, ytdMonthsList]);
+	// "So far" cards only make sense for the month that is still running.
+	const current = isLive && month === refMonth;
 
 	return (
 		<>
 			<SpendingChart chartData={chartData} />
-			<SpendingPaceCard chartData={chartData} />
-			<EndOfMonthRecap chartData={chartData} monthly={monthly} dailyTotals={dailyTotals} />
+			{current && <SpendingPaceCard chartData={chartData} />}
+			<EndOfMonthRecap chartData={chartData} monthly={monthly} dailyTotals={dailyTotals} isLive={current} />
 			{monthlyDetail && (
 				<CategoryComparisonChart monthlyDetail={monthlyDetail} ytdMonthsList={ytdMonthsList} />
 			)}

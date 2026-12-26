@@ -1,18 +1,20 @@
 # hledger Mobile
 
-A self-hosted personal finance PWA. It puts a phone-friendly interface on top of
-[hledger](https://hledger.org/). No financial data leaves the home server.
+A self-hosted personal finance app for your phone, built on top of
+[hledger](https://hledger.org/). Check balances, add transactions and keep an
+envelope budget from anywhere, while the journal stays a plain-text file on your server.
 
 ---
 
 ## Overview
 
-hledger is a fast, reliable plain-text accounting tool. It is also
-terminal-only. To check a balance from a phone, you must SSH into a server or
-handle duplicate files on your devices.
+hledger is a fast, reliable plain-text accounting tool, but it lives in the
+terminal. Checking a balance from your phone means SSH-ing into a server or
+keeping copies of the journal on every device.
 
-This project wraps hledger in an API and serves a mobile-first PWA through
-Cloudflare. The journal stays in one location on the home server.
+This project wraps hledger in a small API on a home server and serves a
+mobile-first app through Cloudflare. There is one journal, in one git repo, and
+you can still edit it on your desktop exactly as before.
 
 ```mermaid
 sequenceDiagram
@@ -41,9 +43,9 @@ sequenceDiagram
     Journal-->>Dev: available on next pull
 ```
 
-The Worker adds the auth secrets on the server side. The browser never sees
-them. The home server has no open inbound ports. All traffic comes through a
-Cloudflare Tunnel.
+The home server has no open inbound ports, instead everything arrives through a
+Cloudflare Tunnel. The Cloudflare Worker adds the API credentials on its side,
+so the browser never sees them.
 
 For the full request flow, see [`docs/architecture.md`](docs/architecture.md).
 
@@ -51,7 +53,7 @@ For the full request flow, see [`docs/architecture.md`](docs/architecture.md).
 
 ## Features
 
-**Dashboard** - year-to-date activity heatmap, profit/loss bars, spending
+**Dashboard** — year-to-date activity heatmap, profit/loss bars, spending
 against the prior period, and a net worth trend.
 
 **Transactions** — month picker, full-text search with date and category
@@ -67,14 +69,24 @@ not change. See [`docs/envelopes.md`](docs/envelopes.md).
 suggested entry. You review each one before it reaches the journal. See
 [`docs/transaction-inbox.md`](docs/transaction-inbox.md).
 
-**Add transaction** — a guided form with autocomplete. It pre-fills the accounts
-from your last matching transaction.
+**Add transaction** — pick a preset (an expense, a card payment, an e-transfer)
+and answer a few short steps. Accounts are suggested from your history, and you
+can edit the final journal entry before it is saved. See
+[`docs/add-presets.md`](docs/add-presets.md).
 
-**Privacy toggle** — an eye icon masks income, net worth, and envelope balances.
-The mask does not persist. It resets on page load.
+**Undo** — the toast after a save offers Undo for 8 seconds. It reverts that
+commit, and refuses if anything has been written since.
 
-**PWA** — installable on iOS and Android. A service worker caches the app for
-offline use.
+**Multiple journals** — keep several journals, each in its own folder, and
+switch between them in Settings. Bank alerts go to one journal you choose
+separately, so switching what you view never moves them.
+
+**Privacy toggle** — an eye icon masks income, net worth and envelope
+balances, for using the app in public. It resets when the app reloads.
+
+**Works offline, tells you when it can't** — installable on iOS and Android. The
+app opens instantly from cache and shows your last synced numbers. A banner
+says when the server can't be reached.
 
 ---
 
@@ -86,30 +98,27 @@ offline use.
 | Edge runtime | Cloudflare Workers + Workers Assets |
 | API server | FastAPI + uvicorn (Python) |
 | Accounting engine | hledger (plain-text double-entry) |
-| Journal storage | `.hledger` file in a git repository |
+| Journal storage | `.journal` files in a git repository |
 | Tunnel | Cloudflare Tunnel (cloudflared) |
-| Auth | Cloudflare Access (service token) |
+| Auth | Cloudflare Access (your login on the app, a service token to the API) plus a bearer token |
 
 ---
 
-## Security model
+## Security and privacy
 
-The auth secrets (`BEARER_TOKEN`, `CF-Access-Client-Id`,
-`CF-Access-Client-Secret`) are Cloudflare Worker secrets. The Worker adds them
-to each proxied API request. They are not in the client bundle.
-
-The journal and all raw financial data stay on the home server. The Worker
-forwards JSON results only. It never forwards raw journal content.
+**Who can get in.** Cloudflare Access asks for your login before the app loads.
+The API sits behind a second Access check (a service token) and a bearer token.
+Those credentials are Cloudflare Worker secrets. The Worker adds them to each
+API request, and they never reach the browser.
 
 ---
 
 ### Project Note
 
 This app is built around my own accounts, my bank's alert emails, my journal
-layout, and budgeting style. It is public so that others can take inspiration from it and see the project, not because it
-is a product you can install as-is.
+layout, and budgeting style. It's public so you can review the project and borrow ideas. There is a deploy guide to install it, however so much of the app was designed around my patterns and habits that you will likely need to modify features for your own use. 
 
-If you want to get started with something like this, start with plain [hledger](https://hledger.org/) in a terminal. 
+If you want to get started with something like this, start with plain [hledger](https://hledger.org/) in a terminal.
 
 If you want a budgeting app instead, look at
 [YNAB](https://www.ynab.com/) or [Actual Budget](https://actualbudget.org/).
@@ -121,7 +130,11 @@ If you want a budgeting app instead, look at
 Full documentation is in [`docs/`](docs/README.md):
 
 - [`docs/architecture.md`](docs/architecture.md) — request flow, auth layers, caching, sequence diagrams
-- [`docs/deploy.md`](docs/deploy.md) — setup: home server, Cloudflare Tunnel, Access, Worker, local dev
+- [`docs/deploy.md`](docs/deploy.md) — setup for the home server, Cloudflare Tunnel, Access, Worker, email routing, local dev
+- [`docs/configuration.md`](docs/configuration.md) — every variable, secret, and config file
+- [`docs/api-reference.md`](docs/api-reference.md) — every endpoint
 - [`docs/envelopes.md`](docs/envelopes.md) — envelope budgeting: model, reconciliation, scan and assign, API
 - [`docs/transaction-inbox.md`](docs/transaction-inbox.md) — capture from bank-alert emails
+- [`docs/add-presets.md`](docs/add-presets.md) — the add-transaction presets
+- [`docs/api-testing.md`](docs/api-testing.md) — the API test suite
 - [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — what changed in each version

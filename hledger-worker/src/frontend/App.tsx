@@ -10,9 +10,11 @@ import type {
 	BalanceRow,
 	Preset,
 } from './types';
-import { formatSyncTime, currentMonth } from './utils/format';
+import { formatSyncTime } from './utils/format';
+import type { JournalSpan } from './utils/journalSpan';
 import { loadRawEndpoint, apiGet, apiPost } from './utils/api';
 import { PrivacyProvider } from './context/PrivacyContext';
+import { JournalSpanProvider } from './context/JournalSpanContext';
 import Banners from './components/Banners';
 import Header from './components/Header';
 import SyncRow from './components/SyncRow';
@@ -280,12 +282,14 @@ export default function App() {
 	}, []);
 
 	const loadAll = useCallback(async () => {
-		const month = currentMonth();
-		const [balance, , monthly, transactions] = await Promise.allSettled([
+		// With no month, the server returns the journal's reference month, the
+		// same month the span below tells the views to open on.
+		const [balance, , monthly, transactions, span] = await Promise.allSettled([
 			loadRawEndpoint<BalanceRow[][]>('balance'),
 			loadRawEndpoint<unknown>('is'),
 			loadRawEndpoint<MonthlyData>('monthly'),
-			loadRawEndpoint<Transaction[]>('transactions', { month }),
+			loadRawEndpoint<Transaction[]>('transactions'),
+			apiGet<JournalSpan>('/api/journal-span'),
 		]);
 
 		setCache(prev => {
@@ -293,6 +297,7 @@ export default function App() {
 			if (balance.status === 'fulfilled') next.balance = balance.value;
 			if (monthly.status === 'fulfilled') next.monthly = monthly.value;
 			if (transactions.status === 'fulfilled') next.transactions = transactions.value;
+			if (span.status === 'fulfilled') next.span = span.value;
 			return next;
 		});
 
@@ -422,96 +427,99 @@ export default function App() {
 
 	return (
 		<PrivacyProvider>
-			<Banners isOffline={isOffline} serverDown={serverDown} syncTimestamp={syncTimestamp} />
-			<div className="app">
-				<Header
-					inboxPending={inboxPending > 0}
-					onInboxOpen={() => setInboxOpen(true)}
-					onSettingsOpen={() => setSettingsOpen(true)}
+			<JournalSpanProvider span={cache.span}>
+				<Banners isOffline={isOffline} serverDown={serverDown} syncTimestamp={syncTimestamp} />
+				<div className="app">
+					<Header
+						inboxPending={inboxPending > 0}
+						onInboxOpen={() => setInboxOpen(true)}
+						onSettingsOpen={() => setSettingsOpen(true)}
+					/>
+					<SyncRow
+						isSyncing={isSyncing}
+						onSync={syncNow}
+						onAdd={() => setAddSheetOpen(true)}
+						syncTimestamp={syncTimestamp}
+					/>
+					<SummaryCards balance={cache.balance ?? null} />
+					<Nav activeView={activeView} onViewChange={setActiveView} />
+
+					<DashboardView
+						isActive={activeView === 'dashboard'}
+						monthly={cache.monthly ?? null}
+						syncKey={syncKey}
+						onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+					/>
+					<ReportsView
+						balance={cache.balance ?? null}
+						monthly={cache.monthly ?? null}
+						accounts={accountsList}
+						isActive={activeView === 'reports'}
+						onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+					/>
+					<TransactionsView
+						data={cache.transactions ?? null}
+						accounts={accountsList}
+						isActive={activeView === 'transactions'}
+						syncKey={syncKey}
+						onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+					/>
+					<EnvelopesView
+						data={envData}
+						balanceData={cache.balance ?? null}
+						isActive={activeView === 'envelopes'}
+						onEnvClick={id => setDetailContent({ kind: 'envelope', envId: id })}
+						onAssignClick={txn => setAssignTxn(txn)}
+						onScan={scanTransactions}
+						onNewEnv={() => setDetailContent({ kind: 'new-envelope' })}
+						onReconcileClick={() => setDetailContent({ kind: 'reconcile' })}
+					/>
+				</div>
+
+				<Toast message={toastMsg} visible={toastVisible} action={toastAction} onDismiss={dismissToast} />
+
+				<AddSheet
+					isOpen={addSheetOpen}
+					onClose={() => setAddSheetOpen(false)}
+					onSuccess={handleAddSuccess}
+					accountsList={accountsList}
+					descriptionsList={descriptionsList}
+					presets={presetsList}
+					showToast={showToast}
 				/>
-				<SyncRow
-					isSyncing={isSyncing}
-					onSync={syncNow}
-					onAdd={() => setAddSheetOpen(true)}
-					syncTimestamp={syncTimestamp}
+
+				<DetailSheet
+					content={detailContent}
+					envData={envData}
+					onClose={() => setDetailContent(null)}
+					onEnvAction={handleEnvAction}
+					showToast={showToast}
 				/>
-				<SummaryCards balance={cache.balance ?? null} />
-				<Nav activeView={activeView} onViewChange={setActiveView} />
 
-				<DashboardView
-					isActive={activeView === 'dashboard'}
-					monthly={cache.monthly ?? null}
-					syncKey={syncKey}
-					onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+				<AssignSheet
+					txn={assignTxn}
+					envData={envData}
+					onClose={() => setAssignTxn(null)}
+					onSuccess={handleEnvAction}
+					showToast={showToast}
 				/>
-				<ReportsView
-					balance={cache.balance ?? null}
-					monthly={cache.monthly ?? null}
-					accounts={accountsList}
-					isActive={activeView === 'reports'}
-					onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+
+				<InboxSheet
+					isOpen={inboxOpen}
+					onClose={() => setInboxOpen(false)}
+					onChange={handleInboxChange}
+					accountsList={accountsList}
+					showToast={showToast}
+					offerUndo={offerUndo}
 				/>
-				<TransactionsView
-					data={cache.transactions ?? null}
-					accounts={accountsList}
-					isActive={activeView === 'transactions'}
-					onTxnClick={txn => setDetailContent({ kind: 'transaction', txn })}
+
+				<SettingsSheet
+					isOpen={settingsOpen}
+					onClose={() => setSettingsOpen(false)}
+					onJournalSwitch={handleJournalSwitch}
+					showToast={showToast}
 				/>
-				<EnvelopesView
-					data={envData}
-					balanceData={cache.balance ?? null}
-					isActive={activeView === 'envelopes'}
-					onEnvClick={id => setDetailContent({ kind: 'envelope', envId: id })}
-					onAssignClick={txn => setAssignTxn(txn)}
-					onScan={scanTransactions}
-					onNewEnv={() => setDetailContent({ kind: 'new-envelope' })}
-					onReconcileClick={() => setDetailContent({ kind: 'reconcile' })}
-				/>
-			</div>
-
-			<Toast message={toastMsg} visible={toastVisible} action={toastAction} onDismiss={dismissToast} />
-
-			<AddSheet
-				isOpen={addSheetOpen}
-				onClose={() => setAddSheetOpen(false)}
-				onSuccess={handleAddSuccess}
-				accountsList={accountsList}
-				descriptionsList={descriptionsList}
-				presets={presetsList}
-				showToast={showToast}
-			/>
-
-			<DetailSheet
-				content={detailContent}
-				envData={envData}
-				onClose={() => setDetailContent(null)}
-				onEnvAction={handleEnvAction}
-				showToast={showToast}
-			/>
-
-			<AssignSheet
-				txn={assignTxn}
-				envData={envData}
-				onClose={() => setAssignTxn(null)}
-				onSuccess={handleEnvAction}
-				showToast={showToast}
-			/>
-
-			<InboxSheet
-				isOpen={inboxOpen}
-				onClose={() => setInboxOpen(false)}
-				onChange={handleInboxChange}
-				accountsList={accountsList}
-				showToast={showToast}
-				offerUndo={offerUndo}
-			/>
-
-			<SettingsSheet
-				isOpen={settingsOpen}
-				onClose={() => setSettingsOpen(false)}
-				onJournalSwitch={handleJournalSwitch}
-				showToast={showToast}
-			/>
+			</JournalSpanProvider>
 		</PrivacyProvider>
 	);
 }

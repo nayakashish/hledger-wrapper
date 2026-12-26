@@ -1,11 +1,12 @@
-import { extractAmount, fmtAmount, amountClass } from '../../utils/format';
-import type { EnvelopeData, PendingTxn, BalanceRow } from '../../types';
+import { fmtAmount, amountClass } from '../../utils/format';
+import { pendingKind } from '../../utils/everyday';
+import type { EnvelopeData, PendingTxn, EverydaySummary } from '../../types';
 import MaskedAmount from '../MaskedAmount';
 import { ChevronRightIcon } from '../Icons';
 
 interface Props {
 	data: EnvelopeData | null;
-	balanceData: BalanceRow[][] | null;
+	everyday: EverydaySummary | null;
 	isActive: boolean;
 	onEnvClick: (id: string) => void;
 	onAssignClick: (txn: PendingTxn) => void;
@@ -16,7 +17,7 @@ interface Props {
 
 export default function EnvelopesView({
 	data,
-	balanceData,
+	everyday,
 	isActive,
 	onEnvClick,
 	onAssignClick,
@@ -33,7 +34,7 @@ export default function EnvelopesView({
 			) : (
 				<EnvelopesContent
 					data={data}
-					balanceData={balanceData}
+					everyday={everyday}
 					onEnvClick={onEnvClick}
 					onAssignClick={onAssignClick}
 					onScan={onScan}
@@ -47,7 +48,7 @@ export default function EnvelopesView({
 
 function EnvelopesContent({
 	data,
-	balanceData,
+	everyday,
 	onEnvClick,
 	onAssignClick,
 	onScan,
@@ -55,7 +56,7 @@ function EnvelopesContent({
 	onReconcileClick,
 }: {
 	data: EnvelopeData;
-	balanceData: BalanceRow[][] | null;
+	everyday: EverydaySummary | null;
 	onEnvClick: (id: string) => void;
 	onAssignClick: (txn: PendingTxn) => void;
 	onScan: () => void;
@@ -66,18 +67,7 @@ function EnvelopesContent({
 
 	const allEnvTotal = envelopes.reduce((sum, env) => sum + (balances[env.id] || 0), 0);
 
-	let hledgerNet: number | null = null;
-	if (balanceData) {
-		const rows = Array.isArray(balanceData[0]) ? balanceData[0] : [];
-		let assets = 0;
-		let liabilities = 0;
-		rows.forEach(row => {
-			const { val } = extractAmount(row[3]);
-			if (row[0].startsWith('assets')) assets += val;
-			if (row[0].startsWith('liabilities')) liabilities += val;
-		});
-		hledgerNet = assets + liabilities;
-	}
+	const hledgerNet = everyday ? everyday.cash - everyday.owing : null;
 
 	const diff =
 		hledgerNet !== null ? Math.round((allEnvTotal - hledgerNet) * 100) / 100 : null;
@@ -114,6 +104,7 @@ function EnvelopesContent({
 			) : (
 				pendingSorted.map(txn => {
 					const isIncome = txn.type === 'income';
+					const kind = pendingKind(txn);
 					const amtSign = isIncome ? '+' : '-';
 					return (
 						<div key={txn.txn_id} className="pending-item" onClick={() => onAssignClick(txn)}>
@@ -121,7 +112,7 @@ function EnvelopesContent({
 								<span className="pending-desc">
 									{txn.description}
 									{isIncome ? (
-										<span className="pending-badge income">{txn.suggested_envelope ? 'refund' : 'income'}</span>
+										<span className="pending-badge income">{kind === 'money-in' ? 'money in' : kind}</span>
 									) : txn.suggested_envelope ? (
 										<span className="pending-badge suggested">suggested</span>
 									) : (
@@ -160,7 +151,7 @@ function EnvelopesContent({
 						>
 							{inSync
 								? 'in sync'
-								: `${diff > 0 ? '+' : ''}${fmtAmount(diff, '$')} vs hledger`}
+								: `${diff > 0 ? '+' : ''}${fmtAmount(diff, '$')} vs everyday accounts`}
 						</div>
 					)}
 				</div>

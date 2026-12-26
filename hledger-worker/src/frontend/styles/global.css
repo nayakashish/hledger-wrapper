@@ -2411,6 +2411,49 @@ body.has-banner header {
   margin-top: 16px;
 }
 
+/* ── Everyday accounts (Settings, Config) ── */
+.everyday-row {
+  font-family: 'Montserrat Variable', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 2px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  text-align: left;
+  touch-action: manipulation;
+}
+.everyday-row:disabled { cursor: default; }
+.everyday-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.everyday-row-name { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.everyday-row-note { font-size: 11px; font-weight: 300; color: var(--text-muted); }
+.everyday-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.everyday-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 0.15s;
+}
+.everyday-row.on .everyday-switch { background: var(--accent); }
+.everyday-row.on .everyday-switch::after { transform: translateX(14px); }
+.everyday-row:disabled .everyday-switch { opacity: 0.45; }
+
 /* ── Versions (Settings root, footer) ── */
 /* Reference information rather than a setting, so it sits at the foot of the
    page instead of trailing the last row. The settings root becomes a flex

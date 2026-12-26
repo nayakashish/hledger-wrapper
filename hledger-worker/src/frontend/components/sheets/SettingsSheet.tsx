@@ -2,20 +2,26 @@ import { useState, useEffect, useCallback } from 'react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { apiGet, apiPost } from '../../utils/api';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from '../Icons';
-import type { JournalInfo, VersionInfo } from '../../types';
+import EverydayAccountsSection from './EverydayAccountsSection';
+import type { EverydaySummary, JournalInfo, VersionInfo } from '../../types';
 
 interface Props {
 	isOpen: boolean;
 	onClose: () => void;
 	onJournalSwitch: (journalName: string) => Promise<void>;
 	showToast: (msg: string, duration?: number) => void;
+	accountsList: string[];
+	everyday: EverydaySummary | null;
+	onEverydayChange: (summary: EverydaySummary) => void;
 }
 
-// Settings is a menu-like sheet with drill-in sections. For now the only
-// section is Config, whose only field is the active journal.
-type Section = 'root' | 'config';
+// Settings is a menu-like sheet with drill-in sections: Config (which journals
+// the app points at) and Everyday accounts (what the home tiles and envelopes count).
+type Section = 'root' | 'config' | 'everyday';
 
-export default function SettingsSheet({ isOpen, onClose, onJournalSwitch, showToast }: Props) {
+const SECTION_TITLES: Record<Section, string> = { root: 'Settings', config: 'Config', everyday: 'Everyday accounts' };
+
+export default function SettingsSheet({ isOpen, onClose, onJournalSwitch, showToast, accountsList, everyday, onEverydayChange }: Props) {
 	const [section, setSection] = useState<Section>('root');
 	const [journals, setJournals] = useState<JournalInfo[] | null>(null);
 	const [loading, setLoading] = useState(false);
@@ -105,7 +111,7 @@ export default function SettingsSheet({ isOpen, onClose, onJournalSwitch, showTo
 								<ChevronLeftIcon />
 							</button>
 						)}
-						<span className="assign-title">{section === 'config' ? 'Config' : 'Settings'}</span>
+						<span className="assign-title">{SECTION_TITLES[section]}</span>
 					</div>
 					<button className="assign-close" onClick={onClose} aria-label="Close settings">
 						<CloseIcon />
@@ -124,9 +130,18 @@ export default function SettingsSheet({ isOpen, onClose, onJournalSwitch, showTo
 							</div>
 							<span className="settings-chevron"><ChevronRightIcon size={16} /></span>
 						</button>
+						<button className="settings-row" onClick={() => setSection('everyday')}>
+							<div className="settings-row-main">
+								<div className="settings-row-title">Everyday accounts</div>
+								<div className="settings-row-sub">
+									{everyday ? `${everyday.accounts.length} on · counted on the home screen and in envelopes` : 'Counted on the home screen and in envelopes'}
+								</div>
+							</div>
+							<span className="settings-chevron"><ChevronRightIcon size={16} /></span>
+						</button>
 						<VersionBlock info={apiVersion} failed={apiVersionFailed} />
 						</>
-					) : (
+					) : section === 'config' ? (
 						<ConfigSection
 							journals={journals}
 							loading={loading}
@@ -134,6 +149,13 @@ export default function SettingsSheet({ isOpen, onClose, onJournalSwitch, showTo
 							switchingInbox={switchingInbox}
 							onSelect={handleSelect}
 							onSelectInbox={handleSelectInbox}
+						/>
+					) : (
+						<EverydayAccountsSection
+							declared={accountsList}
+							everyday={everyday}
+							onChange={onEverydayChange}
+							showToast={showToast}
 						/>
 					)}
 				</div>

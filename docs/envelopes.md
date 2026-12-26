@@ -55,7 +55,8 @@ shape:
   "history": [],
   "matched_hledger_txns": [],
   "txn_id_version": 2,
-  "income_split_default": { "tithe_pct": 0.10, "savings": 0.40 }
+  "income_split_default": { "tithe_pct": 0.10, "savings": 0.40 },
+  "everyday_accounts": ["assets:chequing", "assets:savings", "liabilities:card"]
 }
 ```
 
@@ -78,8 +79,8 @@ its value. The server does not recompute balances from the history. It trusts
 
 Envelopes never touch the journal, so the two records can move apart. The
 Envelopes view shows one indicator to make this visible. It adds up all envelope
-balances and compares the sum with the liquid net worth that hledger reports,
-which is assets plus liabilities from the Balance report.
+balances and compares the sum with the balance of your
+[everyday accounts](#everyday-accounts) in hledger.
 
 - **in sync** — the envelope total agrees with hledger to within one cent.
 - **+/- $X vs hledger** — the two disagree by that amount. Every real dollar
@@ -99,7 +100,7 @@ transactions that make up the difference. It comes from
 `GET /envelopes/reconcile`.
 
 Every journal transaction should move the envelopes by exactly its net change
-to assets plus liabilities (see [Scan](#scan)). The server compares that with
+to everyday accounts (see [Scan](#scan)). The server compares that with
 what `history` recorded for the transaction, grouping by date and description
 so that history written under older transaction ids still counts. Each
 mismatch is listed with one of these types:
@@ -130,6 +131,27 @@ actions.
 
 Use **Mark all reviewed** once to set a baseline when you first open the list,
 after closing the gap by hand.
+
+### Everyday accounts
+
+Envelopes divide everyday money: the accounts you spend from and the cards you
+pay off. Savings, investment and loan accounts can stay out. The list is
+`everyday_accounts` in the data file.
+
+- **Each entry covers itself and its sub-accounts.** `assets:chequing` covers
+  `assets:chequing:joint`, not `assets:chequing2`.
+- **The first `GET /envelopes/everyday` writes the list**, filled with every
+  assets and liabilities account that has a transaction. Nothing changes on
+  upgrade. Until then, every assets and liabilities account counts.
+- **New accounts start off.** Their opening balances, interest and growth never
+  reach envelopes. Money moving between them and an everyday account does: a
+  transfer out is assigned from an envelope, a transfer in is split like income.
+- **Turn a new card or chequing account on before you use it.** A purchase on a
+  card that is off never reaches envelopes.
+- **An account with transactions can't be turned off** until the new year. Its
+  balance would open a gap and its old transfers would return to the scan.
+- **Money held for someone** (`liabilities:holding:<name>`) must be on whenever
+  the account holding the money is on.
 
 ## Lifecycle
 
@@ -165,7 +187,7 @@ sequenceDiagram
 `hledger print`. For each transaction that is not already in `pending` or in
 `matched_hledger_txns`, the server does this:
 
-1. It measures the transaction's **net change to assets plus liabilities**,
+1. It measures the transaction's **net change to everyday accounts**,
    signed. This is the same quantity the reconciliation indicator uses, so a
    transaction assigned at this amount can never open a gap.
 2. If that change is zero, nothing left or arrived. The transaction moved money
@@ -378,6 +400,8 @@ through the Worker proxy as `/api/envelopes/...`.
 | `/envelopes/reconcile` | GET | — | The transactions that make up the envelope vs hledger difference |
 | `/envelopes/reconcile/ack` | POST | `{ keys }` | Mark reconciliation items reviewed at their current gap |
 | `/envelopes/create` | POST | `{ name, parent? }` | Create an envelope |
+| `/envelopes/everyday` | GET | — | Everyday accounts with `cash` and `owing` totals, and `used_accounts`. The first call writes the list |
+| `/envelopes/everyday` | PUT | `{ accounts }` | Replace the list. `409` when it would turn off an account with transactions |
 | `/envelopes/<id>` | DELETE | — | Delete an envelope (zero balance, non-system only) |
 
 The GET response comes straight from `envelopes.json`. Each POST and DELETE

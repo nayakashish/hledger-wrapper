@@ -30,6 +30,23 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
 	return r.json() as Promise<T>;
 }
 
+export async function apiPut<T>(path: string, body: unknown): Promise<T> {
+	const r = await fetch(`${API}${path}`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(body),
+	});
+	if (!r.ok) {
+		let detail = '';
+		try {
+			const j = await r.json() as { detail?: string };
+			detail = j.detail || '';
+		} catch (_) { /* ignore */ }
+		throw new Error(detail || `status ${r.status}`);
+	}
+	return r.json() as Promise<T>;
+}
+
 export async function apiDelete<T>(path: string): Promise<T> {
 	const r = await fetch(`${API}${path}`, { method: 'DELETE' });
 	if (!r.ok) {

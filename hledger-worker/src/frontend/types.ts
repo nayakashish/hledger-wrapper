@@ -93,7 +93,18 @@ export interface DailyTotal {
 
 export type ViewName = 'dashboard' | 'envelopes' | 'transactions' | 'reports';
 
+/** GET /api/envelopes/everyday: the accounts the home tiles and envelope sync count. */
+export interface EverydaySummary {
+	accounts: string[];
+	cash: number;
+	/** Everyday liabilities as a positive amount owed. */
+	owing: number;
+	/** Assets and liabilities accounts with transactions in this journal. */
+	used_accounts: string[];
+}
+
 export interface AppCache {
+	everyday?: EverydaySummary;
 	balance?: BalanceRow[][];
 	is?: unknown;
 	monthly?: MonthlyData;

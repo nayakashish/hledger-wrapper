@@ -44,6 +44,10 @@ class ReconcileAck(BaseModel):
     keys: list[str]
 
 
+class EverydayAccounts(BaseModel):
+    accounts: list[str] = Field(description="Assets and liabilities accounts to count as everyday money. Each covers its sub-accounts.")
+
+
 class EnvCreate(BaseModel):
     name: str
     parent: str | None = None

@@ -8,9 +8,10 @@ from fastapi import APIRouter, HTTPException, Security
 
 from ..auth import verify_token
 from ..config import get_settings
+from ..everyday import is_everyday, turned_off_with_history, used_accounts, validate
 from ..git_ops import git_transaction
 from ..hledger import run_hledger
-from ..models import Assignment, EnvAdjust, EnvCreate, EnvTransfer, ReconcileAck
+from ..models import Assignment, EnvAdjust, EnvCreate, EnvTransfer, EverydayAccounts, ReconcileAck
 from ..storage import load_json, save_json
 
 router = APIRouter()
@@ -142,19 +143,18 @@ def _migrate_txn_ids(data: dict, txns: list[dict], ids: list[str]) -> bool:
     return True
 
 
-def _liquid_delta(txn: dict) -> float:
-    """Net change the transaction makes to assets + liabilities, signed.
+def _liquid_delta(txn: dict, everyday: list[str] | None = None) -> float:
+    """Net change the transaction makes to everyday accounts, signed.
 
     This is the same quantity the reconciliation indicator compares against
-    (envelope total vs assets + liabilities), so measuring it here means a
+    (envelope total vs everyday accounts), so measuring it here means a
     fully assigned scan can never drift from that indicator. Positive is
-    money in, negative is money out, and zero is a move between your own
+    money in, negative is money out, and zero is a move between everyday
     accounts (a card payment, savings to chequing) that envelopes don't care
-    about."""
+    about. `everyday` None counts every assets and liabilities account."""
     total = 0.0
     for p in txn.get("tpostings", []):
-        acct = p.get("paccount", "")
-        if acct.startswith("assets") or acct.startswith("liabilities"):
+        if is_everyday(p.get("paccount", ""), everyday):
             total += _extract_amount(p)
     return round(total, 2)
 
@@ -232,12 +232,13 @@ def scan_transactions(token: str = Security(verify_token)):
     already_matched = set(data.get("matched_hledger_txns", []))
     pending_ids = {p["txn_id"] for p in data.get("pending", [])}
 
+    everyday = data.get("everyday_accounts")
     added = []
     for txn, tid in reversed(list(zip(txns, ids))):  # most recent first
         if tid in already_matched or tid in pending_ids:
             continue
 
-        delta = _liquid_delta(txn)
+        delta = _liquid_delta(txn, everyday)
         if delta == 0:
             continue
         is_inflow = delta > 0
@@ -487,7 +488,7 @@ def _classify(expected: float, recorded: float, n_journal: int, statuses: set[st
 
 
 def _reconcile(data: dict, txns: list[dict]) -> dict:
-    """Break `envelope total − (assets + liabilities)` into the transactions
+    """Break `envelope total − everyday accounts` into the transactions
     that cause it.
 
     Every journal transaction should move the envelopes by exactly its
@@ -499,6 +500,7 @@ def _reconcile(data: dict, txns: list[dict]) -> dict:
     ids = _txn_ids(txns)
     matched = set(data.get("matched_hledger_txns", []))
     pending = {p["txn_id"] for p in data.get("pending", [])}
+    everyday = data.get("everyday_accounts")
 
     groups: dict[str, dict] = {}
 
@@ -507,7 +509,7 @@ def _reconcile(data: dict, txns: list[dict]) -> dict:
 
     for txn, tid in zip(txns, ids):
         g = group(_day_desc(tid))
-        g["expected"] += _liquid_delta(txn)
+        g["expected"] += _liquid_delta(txn, everyday)
         g["n_journal"] += 1
         g["txn_id"] = g["txn_id"] or tid
         g["statuses"].add("pending" if tid in pending else "matched" if tid in matched else "unscanned")
@@ -526,7 +528,7 @@ def _reconcile(data: dict, txns: list[dict]) -> dict:
     env_ids = {e["id"] for e in data.get("envelopes", [])}
     balances = data.get("balances", {})
     envelope_total = round(sum(balances.get(e, 0.0) for e in env_ids), 2)
-    hledger_total = round(sum(_liquid_delta(t) for t in txns), 2)
+    hledger_total = round(sum(_liquid_delta(t, everyday) for t in txns), 2)
     history_total = round(sum(float(h.get("amount", 0)) for h in data.get("history", [])), 2)
     acks = data.get("reconcile_ack", {})
 
@@ -598,3 +600,60 @@ def reconcile_ack(body: ReconcileAck, token: str = Security(verify_token)):
     with git_transaction([settings.envelope_data_file], f"envelopes: mark {len(body.keys)} reconcile item(s) reviewed"):
         _save_env_data(data)
     return {"status": "ok", "reviewed": len(body.keys)}
+
+
+# --- Everyday accounts ---------------------------------------------------------
+
+def _everyday_summary(everyday: list[str], txns: list[dict]) -> dict:
+    """The list with its two totals. `cash` is everyday assets, `owing` is
+    everyday liabilities as a positive amount owed."""
+    cash = owing = 0.0
+    for txn in txns:
+        for p in txn.get("tpostings", []):
+            acct = p.get("paccount", "")
+            if not is_everyday(acct, everyday):
+                continue
+            if acct.startswith("assets"):
+                cash += _extract_amount(p)
+            else:
+                owing -= _extract_amount(p)
+    return {
+        "accounts": everyday,
+        "cash": round(cash, 2),
+        "owing": round(owing, 2),
+        "used_accounts": used_accounts(txns),
+    }
+
+
+@router.get("/envelopes/everyday")
+def get_everyday(token: str = Security(verify_token)):
+    """Everyday accounts with their totals. The first call writes the list,
+    filled with every account in use, so accounts added later start off."""
+    data = _load_env_data()
+    txns = _journal_txns()
+    if data.get("everyday_accounts") is None:
+        data["everyday_accounts"] = used_accounts(txns)
+        settings = get_settings()
+        with git_transaction([settings.envelope_data_file], "envelopes: set everyday accounts"):
+            _save_env_data(data)
+    return _everyday_summary(data["everyday_accounts"], txns)
+
+
+@router.put("/envelopes/everyday")
+def put_everyday(body: EverydayAccounts, token: str = Security(verify_token)):
+    """Replace the everyday accounts. Refuses to turn off an account that has
+    transactions in this journal (409)."""
+    accounts = validate(body.accounts)
+    data = _load_env_data()
+    txns = _journal_txns()
+    blocked = turned_off_with_history(data.get("everyday_accounts"), accounts, txns)
+    if blocked:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{blocked[0]} has transactions this year, so it can't be turned off until the new year.",
+        )
+    data["everyday_accounts"] = accounts
+    settings = get_settings()
+    with git_transaction([settings.envelope_data_file], f"envelopes: everyday accounts ({len(accounts)})"):
+        _save_env_data(data)
+    return _everyday_summary(accounts, txns)

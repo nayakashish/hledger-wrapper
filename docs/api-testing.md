@@ -109,6 +109,10 @@ patched individually. `tests/conftest.py` handles this with two fixtures:
   can be told to fail on a specific subcommand (`fake_git.fail_on = "push"`)
   to exercise `git_transaction`'s rollback path without touching a real
   repository.
+- **`fake_hledger.fail_check`** makes the pre-commit `hledger check -s` fail
+  with the given message; `fake_hledger.checked` lists the journals it ran
+  on. Without `fake_hledger`, the `env` fixture replaces the check with a
+  no-op, so no unit test runs the real hledger binary.
 
 Supporting fixtures:
 

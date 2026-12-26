@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.hledger import extract_amount
+from app.hledger import _check_message, check_journal, extract_amount
 from app.routers.envelopes import _is_refund, _liquid_delta, _suggest_envelope, _txn_id, _txn_ids
 from app.routers.inbox import (
     _clean_merchant,
@@ -266,3 +266,35 @@ def test_version_degrades_when_git_is_unavailable(client, auth, monkeypatch):
 def test_version_flags_a_dirty_checkout(client, auth, monkeypatch):
     monkeypatch.setattr("app.version._git", lambda *a: " M api/app/main.py" if a[0] == "status" else "")
     assert client.get("/version", headers=auth).json()["dirty"] is True
+
+
+# --- check_journal ---------------------------------------------------------
+
+def test_check_message_strips_prefix_and_server_folder():
+    stderr = 'hledger: Error: /srv/books/2026/2026.journal:12:\naccount "expenses:typo" has not been declared\n'
+    assert _check_message(stderr, "/srv/books/2026/2026.journal") == (
+        '2026.journal:12:\naccount "expenses:typo" has not been declared'
+    )
+
+
+def test_check_message_keeps_text_without_prefix():
+    assert _check_message("something odd", "/srv/books/2026.journal") == "something odd"
+
+
+def _fake_process(returncode, stderr=""):
+    import subprocess
+    return lambda journal_file, *args: subprocess.CompletedProcess(args, returncode, "", stderr)
+
+
+def test_check_journal_passes_on_exit_zero(monkeypatch):
+    monkeypatch.setattr("app.hledger._run_hledger_process", _fake_process(0))
+    check_journal("/srv/books/2026.journal")
+
+
+def test_check_journal_raises_422_with_message(monkeypatch):
+    from fastapi import HTTPException
+    monkeypatch.setattr("app.hledger._run_hledger_process", _fake_process(1, "hledger: Error: unbalanced transaction"))
+    with pytest.raises(HTTPException) as exc:
+        check_journal("/srv/books/2026.journal")
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "unbalanced transaction"

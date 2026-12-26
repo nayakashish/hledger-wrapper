@@ -125,6 +125,11 @@ export default function AddSheet({
 	const [form, setForm] = useState<AddFormState>({});
 	const [submitting, setSubmitting] = useState(false);
 	const [submitError, setSubmitError] = useState('');
+	// hledger's reason for refusing the entry, shown under the preview.
+	const [checkError, setCheckError] = useState('');
+	// One key per draft text: a retry of the same entry reuses it, so the API
+	// returns the first save instead of adding a copy. Editing makes a new one.
+	const draftKey = useRef<{ text: string; key: string } | null>(null);
 
 	useBodyScrollLock(isOpen);
 
@@ -135,6 +140,8 @@ export default function AddSheet({
 			setForm({});
 			setSubmitting(false);
 			setSubmitError('');
+			setCheckError('');
+			draftKey.current = null;
 		}
 	}, [isOpen]);
 
@@ -175,15 +182,25 @@ export default function AddSheet({
 	const handleSubmit = async (rawEntry: string) => {
 		setSubmitting(true);
 		setSubmitError('');
+		setCheckError('');
+		if (draftKey.current?.text !== rawEntry) {
+			draftKey.current = { text: rawEntry, key: crypto.randomUUID() };
+		}
 		try {
 			const r = await fetch('/api/add', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers: { 'Content-Type': 'application/json', 'Idempotency-Key': draftKey.current.key },
 				body: JSON.stringify({ raw_entry: rawEntry }),
 			});
 			if (!r.ok) {
-				const err = await r.json() as { detail?: string };
-				throw new Error(err.detail || String(r.status));
+				const err = await r.json() as { detail?: unknown };
+				// A failed journal check is a 422 with hledger's text; the draft stays for fixing.
+				if (r.status === 422 && typeof err.detail === 'string') {
+					setCheckError(err.detail);
+					setSubmitting(false);
+					return;
+				}
+				throw new Error(typeof err.detail === 'string' ? err.detail : String(r.status));
 			}
 			const saved = await r.json() as { commit?: string };
 			onClose();
@@ -307,6 +324,7 @@ export default function AddSheet({
 						<PreviewStep
 							form={form}
 							submitting={submitting}
+							checkError={checkError}
 							onSubmit={handleSubmit}
 							onBack={goBack}
 						/>
@@ -751,11 +769,13 @@ function AmountStep({
 function PreviewStep({
 	form,
 	submitting,
+	checkError,
 	onSubmit,
 	onBack,
 }: {
 	form: AddFormState;
 	submitting: boolean;
+	checkError: string;
 	onSubmit: (raw: string) => Promise<void>;
 	onBack: () => void;
 }) {
@@ -779,6 +799,12 @@ function PreviewStep({
 				Edit directly to add comments (use ; for inline comments)
 			</div>
 			<EntryPreview value={text} onChange={setText} />
+			{checkError && (
+				<div className="check-error" role="alert">
+					<div className="check-error-title">The journal check rejected this entry. Nothing was saved.</div>
+					<pre className="check-error-detail">{checkError}</pre>
+				</div>
+			)}
 			<button
 				className="confirm-btn"
 				disabled={submitting}

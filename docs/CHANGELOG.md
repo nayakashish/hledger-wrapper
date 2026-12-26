@@ -4,6 +4,13 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
+- feat: **Saves are checked before they are committed.** The server runs
+  `hledger check -s` on the journal before every save from the phone and the
+  inbox. An entry that would break the reports (an undeclared account, an
+  unbalanced transaction) is refused with hledger's reason shown under the
+  preview, and nothing is committed. Fix the entry and save again.
+- feat: **Save only once.** Retrying a save that showed "Failed to save" but
+  actually went through no longer adds a second copy.
 - feat: **Year in review.** Swipe the Dashboard charts sideways to move
   between the month and the year. Above them, the month and year are named
   either side of the dots; tap either to switch. The month name is a picker,

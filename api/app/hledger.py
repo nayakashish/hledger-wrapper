@@ -1,8 +1,13 @@
+import logging
+import os
 import subprocess
+import time
 
 from fastapi import HTTPException
 
 from .config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 def run_hledger(*args: str) -> str:
@@ -13,12 +18,12 @@ def run_hledger(*args: str) -> str:
     return run_hledger_file(settings.journal_file, *args)
 
 
-def run_hledger_file(journal_file: str, *args: str) -> str:
-    """Run an hledger command against a specific journal file and return stdout."""
+def _run_hledger_process(journal_file: str, *args: str) -> subprocess.CompletedProcess:
+    """Run hledger against a journal file and return the finished process, whatever its exit code."""
     settings = get_settings()
     cmd = [settings.hledger_bin, "-f", journal_file, *args]
     try:
-        result = subprocess.run(
+        return subprocess.run(
             cmd,
             capture_output=True,
             text=True,
@@ -29,12 +34,36 @@ def run_hledger_file(journal_file: str, *args: str) -> str:
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="hledger command timed out")
 
+
+def run_hledger_file(journal_file: str, *args: str) -> str:
+    """Run an hledger command against a specific journal file and return stdout."""
+    result = _run_hledger_process(journal_file, *args)
     if result.returncode != 0:
         raise HTTPException(
             status_code=500,
             detail=f"hledger error: {result.stderr.strip()}"
         )
     return result.stdout
+
+
+def _check_message(stderr: str, journal_file: str) -> str:
+    """hledger's error without its 'hledger: Error:' prefix or the server's folder path."""
+    message = stderr.strip().removeprefix("hledger: Error:").strip()
+    folder = os.path.dirname(journal_file)
+    return message.replace(folder + os.sep, "") if folder else message
+
+
+def check_journal(journal_file: str) -> None:
+    """
+    Run hledger's strict check (`check -s`, as the desktop pre-commit hook
+    does) on the whole journal. Raises 422 with hledger's message when it
+    fails, so a bad entry never reaches a commit.
+    """
+    started = time.monotonic()
+    result = _run_hledger_process(journal_file, "check", "-s")
+    logger.info("hledger check -s took %.0f ms", (time.monotonic() - started) * 1000)
+    if result.returncode != 0:
+        raise HTTPException(status_code=422, detail=_check_message(result.stderr, journal_file))
 
 
 def extract_amount(posting: dict) -> float:

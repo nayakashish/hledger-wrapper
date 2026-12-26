@@ -435,3 +435,13 @@ def test_merchant_clean_strips_lettered_store_codes(client, auth, fake_hledger, 
         "txn_date": "2026-09-20", "email_message_id": "m1",
     })
     assert client.get("/inbox", headers=auth).json()["items"][0]["merchant_clean"] == "COSTCO GAS"
+
+
+def test_post_failing_check_returns_422_and_commits_nothing(client, auth, fake_hledger, fake_git, seed_inbox):
+    fake_hledger.fail_check = 'account "expenses:typo" has not been declared'
+    seed_inbox(base_inbox_data(items=[{"id": "ibx-1", "txn_date": "2026-01-06", "amount": 12.50, "merchant_clean": "Samosa", "card_last4": "1234", "parsed": True, "suggestion": None}]))
+    raw = "2026-01-06 Samosa\n    expenses:typo    $12.50\n    liabilities:creditcard    $-12.50"
+    resp = client.post("/inbox/post", headers=auth, json={"id": "ibx-1", "raw_entry": raw})
+    assert resp.status_code == 422
+    assert "expenses:typo" in resp.json()["detail"]
+    assert "commit" not in [c[0] for c in fake_git.calls]

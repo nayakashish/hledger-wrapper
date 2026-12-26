@@ -15,7 +15,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],   # tightened to your Worker domain once deployed
     allow_methods=["GET", "POST"],
-    allow_headers=["Authorization"],
+    allow_headers=["Authorization", "Idempotency-Key"],
 )
 
 app.include_router(health.router)

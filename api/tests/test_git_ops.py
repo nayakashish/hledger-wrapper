@@ -114,3 +114,40 @@ def test_revert_head_push_failure_resets(fake_git):
     with pytest.raises(HTTPException):
         git_revert_head(sha)
     assert fake_git.calls[-1] == ("reset", "--hard", sha)
+
+
+def test_failed_check_resets_with_no_commit(fake_git, fake_hledger):
+    fake_hledger.fail_check = 'account "expenses:nope" has not been declared'
+    with pytest.raises(HTTPException) as exc:
+        with git_transaction(["2026.journal"], "add: test"):
+            pass
+
+    assert exc.value.status_code == 422
+    subcommands = [c[0] for c in fake_git.calls]
+    assert subcommands == ["rev-parse", "reset"]
+    assert fake_git.calls[-1] == ("reset", "--hard", fake_git.head)
+
+
+def test_passing_check_commits(fake_git, fake_hledger, env):
+    with git_transaction(["2026.journal"], "add: test"):
+        pass
+
+    assert fake_hledger.checked == [str(env["journal_file"])]
+    subcommands = [c[0] for c in fake_git.calls]
+    assert subcommands == ["rev-parse", "add", "commit", "push", "rev-parse"]
+
+
+def test_check_runs_on_main_journal_when_only_an_included_file_changes(fake_git, fake_hledger, env):
+    with git_transaction([str(env["accounts_file"])], "add: account"):
+        pass
+
+    assert fake_hledger.checked == [str(env["journal_file"])]
+
+
+def test_json_only_write_skips_check(fake_git, fake_hledger):
+    fake_hledger.fail_check = "should not run"
+    with git_transaction(["envelope.json"], "envelopes: test"):
+        pass
+
+    assert fake_hledger.checked == []
+    assert "commit" in [c[0] for c in fake_git.calls]

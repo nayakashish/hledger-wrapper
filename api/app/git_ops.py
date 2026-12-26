@@ -6,6 +6,7 @@ from typing import Iterator
 from fastapi import HTTPException
 
 from .config import get_settings
+from .hledger import check_journal
 
 # Serializes every mutating git operation across endpoints (add, envelopes,
 # inbox), closing the read-modify-write race that used to exist between
@@ -63,6 +64,12 @@ def git_transaction(paths: list[str], message: str) -> Iterator[GitCommit]:
     Yields a GitCommit whose `sha` is set after the push, so a caller can
     hand it to POST /undo.
 
+    When any path is a .journal file, the main journal is checked with
+    `hledger check -s` before staging. A failed check raises 422 and resets
+    like any other failure. The main journal is checked, not the changed
+    file, because an included file (accounts.journal) only makes sense in
+    the whole.
+
     Assumes single-writer: the journal repo has no other committer than this
     API, so `reset --hard` cannot discard someone else's work.
     """
@@ -71,6 +78,8 @@ def git_transaction(paths: list[str], message: str) -> Iterator[GitCommit]:
         head = run_git("rev-parse", "HEAD").strip()
         try:
             yield commit
+            if any(p.endswith(".journal") for p in paths):
+                check_journal(get_settings().journal_file)
             run_git("add", *paths)
             run_git("commit", "-m", f"{message}\n\n{API_TRAILER}")
             run_git("push")

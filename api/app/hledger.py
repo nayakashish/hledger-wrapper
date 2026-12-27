@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import subprocess
 import time
 
@@ -53,6 +54,25 @@ def _check_message(stderr: str, journal_file: str) -> str:
     return message.replace(folder + os.sep, "") if folder else message
 
 
+_UNDECLARED_RE = re.compile(r'account "([^"]+)" has not been declared')
+
+
+def undeclared_account(message: str) -> str | None:
+    """The account named in hledger's undeclared-account error, if that's the error."""
+    m = _UNDECLARED_RE.search(message)
+    return m.group(1) if m else None
+
+
+class JournalCheckError(HTTPException):
+    """A failed `check -s`: 422 with hledger's message. `undeclared_account`
+    names the account when that was the reason, so the app can offer to
+    declare it."""
+
+    def __init__(self, message: str, undeclared_account: str | None = None):
+        super().__init__(status_code=422, detail=message)
+        self.undeclared_account = undeclared_account
+
+
 def check_journal(journal_file: str) -> None:
     """
     Run hledger's strict check (`check -s`, as the desktop pre-commit hook
@@ -63,7 +83,7 @@ def check_journal(journal_file: str) -> None:
     result = _run_hledger_process(journal_file, "check", "-s")
     logger.info("hledger check -s took %.0f ms", (time.monotonic() - started) * 1000)
     if result.returncode != 0:
-        raise HTTPException(status_code=422, detail=_check_message(result.stderr, journal_file))
+        raise JournalCheckError(_check_message(result.stderr, journal_file), undeclared_account(result.stderr))
 
 
 def extract_amount(posting: dict) -> float:

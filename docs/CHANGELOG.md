@@ -4,6 +4,10 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
+## [1.13] - 2026-12-26
+
+Saves are checked before they're committed, everyday accounts, new accounts from the phone, and Year in review.
+
 - feat: **Add a new account from the phone.** When a save is refused because
   an account isn't declared, the add sheet names it in full and offers
   **Declare & Save**: the `account` line goes into the accounts file in the same

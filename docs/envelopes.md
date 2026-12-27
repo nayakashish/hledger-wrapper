@@ -151,7 +151,8 @@ it too.
 - **Turn a new card or chequing account on before you use it.** A purchase on a
   card that is off never reaches envelopes.
 - **An account with transactions can't be turned off** until the new year. Its
-  balance would open a gap and its old transfers would return to the scan.
+  balance would open a gap and its old transfers would return to the scan. An
+  account whose transfers are already assigned can't be turned on either.
 - **Money held for someone** (`liabilities:holding:<name>`) must be on whenever
   the account holding the money is on.
 
@@ -406,7 +407,7 @@ through the Worker proxy as `/api/envelopes/...`.
 | `/envelopes/reconcile/ack` | POST | `{ keys }` | Mark reconciliation items reviewed at their current gap |
 | `/envelopes/create` | POST | `{ name, parent? }` | Create an envelope |
 | `/envelopes/everyday` | GET | — | Everyday accounts with `cash` and `owing` totals, and `used_accounts`. The first call writes the list |
-| `/envelopes/everyday` | PUT | `{ accounts }` | Replace the list. `409` when it would turn off an account with transactions |
+| `/envelopes/everyday` | PUT | `{ account, on }` | Turn one account on or off. `409` when it would turn off an account with transactions, or turn on one already in envelopes |
 | `/envelopes/<id>` | DELETE | — | Delete an envelope (zero balance, non-system only) |
 
 The GET response comes straight from `envelopes.json`. Each POST and DELETE

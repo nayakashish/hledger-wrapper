@@ -105,7 +105,7 @@ count `assets:chequing2`.
 | A list | Normal | Only the listed accounts and their sub-accounts |
 
 **The first `GET /envelopes/everyday` fills a missing list.** It writes every
-`assets` and `liabilities` account that has a transaction, then commits
+`assets:` and `liabilities:` account that has a transaction, then commits
 (`envelopes: set everyday accounts`). The app calls this endpoint whenever it
 syncs, so the list is written the first time the app opens after an upgrade.
 
@@ -114,18 +114,30 @@ off. If the list were worked out fresh on every request, an account opened
 tomorrow would be included automatically. Once it is written, an account that
 isn't on it is off.
 
+Two exceptions keep the fill safe:
+
+- **An empty journal is left unfilled.** If no account has a transaction yet
+  (a new year before its opening entry), writing `[]` would turn everything off
+  for good. The key stays missing until there is something to fill it with.
+- **A bare `assets` or `liabilities` account is never filled in**, even if a
+  posting uses it. As an entry it would cover every future account.
+
+The fill is read and written under the git lock, so a write from another device
+at the same moment isn't lost.
+
 The scan and reconcile never write the list themselves. If they run before the
 first `GET`, a missing list counts the same accounts the fill would write, so
 the answer is the same.
 
 ### 3.4 What the list may contain
 
-`PUT /envelopes/everyday` checks every name (`validate` in `api/app/everyday.py`):
+`PUT /envelopes/everyday` checks the account name (`validate` in
+`api/app/everyday.py`):
 
 - It must start with `assets:` or `liabilities:`. Anything else is a 422.
 - `assets` or `liabilities` on its own is refused (422). It would cover every
   future account and undo the point of the list.
-- Names are trimmed, duplicates removed, and the list sorted.
+- The name is trimmed. A blank name is a 422. The stored list stays sorted.
 
 ## 4. Changing the list
 
@@ -135,8 +147,10 @@ the answer is the same.
 |---|---|---|
 | Turn on an account with no transactions | Yes | Nothing has been counted yet, so nothing moves |
 | Turn off an account with no transactions | Yes | Same |
-| Turn on an account that has transactions | Yes, with a note | Transactions not yet scanned will appear in Envelopes on the next scan. See 4.3 |
+| Turn on an account whose transactions were never assigned | Yes, with a note | Transactions not yet scanned will appear in Envelopes on the next scan. See 4.3 |
+| **Turn on an account whose transactions are already in envelopes** | **No, 409** | See 4.4 |
 | **Turn off an account that has transactions** | **No, 409** | See 4.2 |
+| Turn on an account that is already on | Yes, nothing written | No change, so no commit |
 
 "Has transactions" means at least one posting in the active journal.
 
@@ -174,6 +188,47 @@ For an old account with a long history, turning it on brings every unscanned
 transaction into Envelopes and moves the everyday total by its balance. The
 Settings page warns: "Has transactions. Any not scanned yet will show in
 Envelopes".
+
+### 4.4 Why turning on is blocked once transfers are assigned
+
+Say the TFSA is off and "Transfer to TFSA", $1,000 out of savings, was scanned
+and assigned from the Savings envelope. The envelopes recorded -$1,000 for it.
+
+If the TFSA were turned on, that transfer would move money between two counted
+accounts, so its liquid delta would become 0. The envelopes would still hold
+the -$1,000, a $1,000 gap. And the TFSA, now on with transactions, couldn't be
+turned off again (4.2).
+
+So the API refuses: "Transfers with `assets:invest:tfsa` are already in your
+envelopes, so it can't be turned on until the new year."
+
+The check, `_newly_counted_with_assignments`, looks at every transaction that
+touches an account the new list would start counting. If envelope history
+recorded a non-zero amount for any of them, the change is refused.
+
+**Dismissed transactions don't block.** A dismissed item recorded $0, which
+stays right after the switch. That's what makes the recovery in
+[case C7](#c7-a-second-chequing-account) work.
+
+### 4.5 Pending items are measured again
+
+Every change re-measures the pending items under the new list
+(`_repriced_pending`):
+
+- An item that no longer moves everyday money is removed. For example, a
+  pending transfer to a second chequing account disappears when that account is
+  turned on.
+- An item whose amount changed gets the new amount, type and suggestion.
+- An item whose transaction is no longer in the journal is kept as it is.
+
+Without this, assigning a pending item measured under the old list would open
+a gap.
+
+### 4.6 One change at a time
+
+`PUT` takes one account and on or off, not the whole list. The server applies
+the change to the list it has (`with_account`). A phone that last synced
+before another change can't undo it by sending an old copy of the list.
 
 ## 5. How each piece works
 
@@ -266,8 +321,11 @@ when it applies, one note:
 A row that is on through a parent can't be switched on its own, because a
 toggle only adds or removes that account's own entry (`withAccount`).
 
-Each switch saves straight away with `PUT /envelopes/everyday`. If the API
-refuses, a toast shows its message and the switch stays as it was.
+Each switch saves straight away with `PUT /envelopes/everyday`, sending only
+that account and on or off. If the API refuses, a toast shows its message and
+the switch stays as it was. After a change the app saves the new list in the
+browser cache and reloads the envelopes, because pending items may have changed
+(4.5).
 
 ## 6. Cases
 
@@ -398,9 +456,15 @@ Envelopes see nothing and the home tiles don't change. Spending from the new
 account is scanned like spending from the old one.
 
 **If you forget step 2 and scan:** the transfer shows as a pending outflow,
-because the money left an everyday account for one that is off. Dismiss it, then
-turn the account on. Its other transactions, such as purchases, weren't recorded
-as seen, so the next scan picks them up correctly.
+because the money left an everyday account for one that is off. Turn the
+account on: the pending transfer no longer moves everyday money, so it is
+removed (4.5). Its other transactions, such as purchases, weren't recorded as
+seen, so the next scan picks them up correctly.
+
+If you dismissed the transfer first, that works too: a dismissed item recorded
+$0, so turning the account on is still allowed (4.4). If you **assigned** it,
+turning the account on is refused, because the envelopes already moved $500
+for it.
 
 `assets:chequing2` is its own row. It is not covered by `assets:chequing`
 (section 3.2).
@@ -415,7 +479,8 @@ Turn it on **before the first purchase.**
 | Off | Liquid delta 0. **Never reaches envelopes** | Pending outflow for the whole payment, with no category |
 
 If a card was used while off, its purchases were skipped without being recorded,
-so turning it on brings them into the next scan.
+so turning it on brings them into the next scan. If a payment to it was already
+assigned, turning it on is refused (4.4).
 
 ### C9. A loan, line of credit or mortgage
 
@@ -499,17 +564,19 @@ Returns the list and its totals. Writes the list first if it is missing
 ### PUT /envelopes/everyday
 
 ```json
-{ "accounts": ["assets:chequing", "assets:chequing2", "assets:savings", "liabilities:card"] }
+{ "account": "assets:chequing2", "on": true }
 ```
 
-Replaces the list, commits (`envelopes: everyday accounts (N)`) and returns the
-same shape as GET.
+Turns one account on or off in the stored list (filling it first if it is
+missing), re-measures pending items, commits
+(`envelopes: everyday assets:chequing2 on`) and returns the same shape as GET.
+If the list wouldn't change, it returns 200 without writing.
 
 | Status | When |
 |---|---|
-| 200 | Saved |
-| 409 | It would turn off an account with transactions. The message names the first one |
-| 422 | A name outside `assets:` or `liabilities:`, a top-level name alone, or no `accounts` field |
+| 200 | Saved, or already that way |
+| 409 | Turning off an account with transactions (4.2), or turning on one whose transactions are already in envelopes (4.4). The message names the account |
+| 422 | A blank name, a name outside `assets:` or `liabilities:`, a top-level name alone, or a missing field |
 | 503 | The journal has no envelope data file |
 
 ## 8. The new year
@@ -530,11 +597,11 @@ it from the copied list before the new file is first used.
 
 | File | Responsibility |
 |---|---|
-| `api/app/everyday.py` | The rules: `covers`, `is_everyday`, `used_accounts`, `validate`, `turned_off_with_history`. No I/O |
-| `api/app/routers/envelopes.py` | `_liquid_delta` takes the list. The scan and `_reconcile` pass it. `_everyday_summary`, `GET` and `PUT /envelopes/everyday` |
-| `api/app/models.py` | `EverydayAccounts`, the PUT body |
-| `hledger-worker/src/frontend/utils/everyday.ts` | The browser side: `covers` (same rule as the API, for display), `everydayRows`, `withAccount`, `pendingKind` |
-| `hledger-worker/src/frontend/App.tsx` | `loadEveryday` on every sync, kept in the app cache as `everyday` |
+| `api/app/everyday.py` | The rules: `covers`, `is_everyday`, `used_accounts`, `validate`, `with_account`, `turned_off_with_history`. No I/O |
+| `api/app/routers/envelopes.py` | `_liquid_delta` takes the list. The scan and `_reconcile` pass it. `_pending_entry` (shared by the scan and PUT), `_newly_counted_with_assignments`, `_repriced_pending`, `_everyday_summary`, `GET` and `PUT /envelopes/everyday` |
+| `api/app/models.py` | `EverydayChange`, the PUT body |
+| `hledger-worker/src/frontend/utils/everyday.ts` | The browser side: `covers` (same rule as the API, for display), `everydayRows`, `pendingKind` |
+| `hledger-worker/src/frontend/App.tsx` | `loadEveryday` on every sync, kept in the app cache as `everyday`. `handleEverydayChange` saves the cache and reloads envelopes after a change |
 | `hledger-worker/src/frontend/components/SummaryCards.tsx` | The three home tiles, from `cash` and `owing` |
 | `hledger-worker/src/frontend/components/views/EnvelopesView.tsx` | Header sync state from `cash - owing`, pending badges |
 | `hledger-worker/src/frontend/components/sheets/SettingsSheet.tsx` | The Everyday accounts row on the Settings menu |
@@ -549,9 +616,9 @@ is used only to draw the Settings rows.
 
 | File | Covers |
 |---|---|
-| `api/tests/test_everyday.py` | The matching rule, including `chequing2`; missing and empty lists; validation; the turn-off guard; liquid delta for C1 and C2; the first GET writing once and a later account starting off; totals; PUT success, 409, 422; auth and 503; scan and reconcile using the list |
+| `api/tests/test_everyday.py` | The matching rule, including `chequing2`; missing and empty lists; validation; the turn-off guard; liquid delta for C1 and C2; the first GET writing once, a later account starting off, an empty journal left unfilled, a bare `assets` left out; totals; PUT one change, keeping another device's change, no commit when unchanged, the turn-on guard and the dismissed-transfer exception, pending dropped and re-amounted; 409, 422; auth and 503; scan and reconcile using the list |
 | `api/tests/test_helpers.py` | `_liquid_delta` with no list, the behaviour before the feature |
-| `hledger-worker/tests/everyday.test.ts` | Settings rows (on, locked, through a parent), `withAccount`, and `pendingKind` telling income from money in |
+| `hledger-worker/tests/everyday.test.ts` | Settings rows (on, locked, through a parent) and `pendingKind` telling income from money in |
 
 ```bash
 cd api && python -m pytest tests/test_everyday.py
@@ -560,7 +627,8 @@ cd hledger-worker && npm test
 
 ## 11. Limitations
 
-- **Turning off an account with history waits for the new year** (4.2).
+- **Turning off an account with history waits for the new year** (4.2), and so
+  does turning on one whose transactions are already in envelopes (4.4).
 - **Market value of investments isn't shown.** Record them at cost (C4).
 - **A new card or chequing account must be turned on before use** (C7, C8). A
   later "declare account" flow is planned to ask "Everyday account?" at the

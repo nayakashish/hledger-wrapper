@@ -165,7 +165,7 @@ unchanged by that structure.
 | `/api/envelopes/create` | POST | Create a new envelope |
 | `/api/envelopes/<id>` | DELETE | Delete an envelope |
 | `/api/envelopes/everyday` | GET | Everyday accounts with `cash` and `owing` (home tiles, envelope sync); the first call writes the list |
-| `/api/envelopes/everyday` | PUT | Replace the everyday accounts (`{accounts}`); 409 when turning off an account with transactions |
+| `/api/envelopes/everyday` | PUT | Turn one everyday account on or off (`{account, on}`); 409 when turning off one with transactions, or on one already in envelopes |
 | `/api/version` | GET | App version + code-repo commit/branch this server is running (shown in Settings) |
 | `/api/presets` | GET | Add-transaction presets with accounts/titles resolved from journal history (see `docs/add-presets.md`) |
 | `/api/monthly-detail` | GET | Monthly breakdown with transaction drilldown |

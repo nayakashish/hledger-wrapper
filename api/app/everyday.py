@@ -21,13 +21,15 @@ def is_everyday(account: str, everyday: list[str] | None) -> bool:
 
 
 def used_accounts(txns: list[dict]) -> list[str]:
-    """Assets and liabilities accounts with at least one posting."""
+    """Assets and liabilities accounts with at least one posting. A bare
+    `assets` or `liabilities` is left out: as a list entry it would cover
+    every future account, and validate refuses it."""
     names = {
         p.get("paccount", "")
         for txn in txns
         for p in txn.get("tpostings", [])
     }
-    return sorted(n for n in names if n.split(":")[0] in LIQUID_ROOTS)
+    return sorted(n for n in names if n.partition(":")[0] in LIQUID_ROOTS and n.partition(":")[2])
 
 
 def validate(accounts: list[str]) -> list[str]:
@@ -41,6 +43,13 @@ def validate(accounts: list[str]) -> list[str]:
         if not rest:
             raise HTTPException(status_code=422, detail=f"Choose accounts under {root}, not {root} itself.")
     return cleaned
+
+
+def with_account(everyday: list[str], account: str, on: bool) -> list[str]:
+    """The list after switching one account. Only its own entry changes, so a
+    stale copy elsewhere can't undo another change."""
+    rest = [e for e in everyday if e != account]
+    return sorted(rest + [account]) if on else rest
 
 
 def turned_off_with_history(old: list[str] | None, new: list[str], txns: list[dict]) -> list[str]:

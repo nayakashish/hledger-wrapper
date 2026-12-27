@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from app.everyday import covers, is_everyday, turned_off_with_history, used_accounts, validate
 from app.routers.envelopes import _liquid_delta
+from app.routers.envelopes import _txn_id
 from test_envelopes import base_env_data
 
 OPENING = make_txn("2026-01-01", "Opening", [
@@ -117,35 +118,144 @@ def test_get_missing_data_file_503(client, auth, fake_hledger):
     assert client.get("/envelopes/everyday", headers=auth).status_code == 503
 
 
-def test_put_saves_and_commits(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+def put(client, auth, account, on):
+    return client.put("/envelopes/everyday", headers=auth, json={"account": account, "on": on})
+
+
+def commits(fake_git):
+    return [c[0] for c in fake_git.calls].count("commit")
+
+
+def test_put_turns_one_account_on_and_commits(client, auth, env, fake_hledger, fake_git, seed_envelopes):
     seed_envelopes(base_env_data(everyday_accounts=EVERYDAY))
     fake_hledger.set_txns([OPENING])
-    resp = client.put("/envelopes/everyday", headers=auth, json={"accounts": EVERYDAY + ["assets:chequing2"]})
+    resp = put(client, auth, "assets:chequing2", True)
     assert resp.status_code == 200
     assert resp.json()["accounts"] == ["assets:chequing", "assets:chequing2", "assets:savings", "liabilities:creditcard"]
     assert "assets:chequing2" in json.loads(env["envelope_file"].read_text())["everyday_accounts"]
-    assert "commit" in [c[0] for c in fake_git.calls]
+    assert commits(fake_git) == 1
+
+
+def test_put_keeps_changes_made_elsewhere(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    # R3: the server applies one change to its own list, so another device's change survives.
+    seed_envelopes(base_env_data(everyday_accounts=EVERYDAY + ["assets:chequing2"]))
+    fake_hledger.set_txns([OPENING])
+    put(client, auth, "liabilities:card2", True)
+    stored = json.loads(env["envelope_file"].read_text())["everyday_accounts"]
+    assert "assets:chequing2" in stored and "liabilities:card2" in stored
+
+
+def test_put_unchanged_makes_no_commit(client, auth, fake_hledger, fake_git, seed_envelopes):
+    # R3: turning on an account that's already on used to fail with "nothing to commit".
+    seed_envelopes(base_env_data(everyday_accounts=EVERYDAY))
+    fake_hledger.set_txns([OPENING])
+    resp = put(client, auth, "assets:chequing", True)
+    assert resp.status_code == 200
+    assert fake_git.calls == []
+
+
+def test_put_turns_off_an_account_with_no_history(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    seed_envelopes(base_env_data(everyday_accounts=EVERYDAY + ["assets:chequing2"]))
+    fake_hledger.set_txns([OPENING])
+    assert put(client, auth, "assets:chequing2", False).status_code == 200
+    assert json.loads(env["envelope_file"].read_text())["everyday_accounts"] == EVERYDAY
 
 
 def test_put_refuses_turning_off_an_account_with_history(client, auth, env, fake_hledger, fake_git, seed_envelopes):
     seed_envelopes(base_env_data(everyday_accounts=EVERYDAY))
     fake_hledger.set_txns([OPENING])
-    resp = client.put("/envelopes/everyday", headers=auth, json={"accounts": ["assets:chequing", "liabilities:creditcard"]})
+    resp = put(client, auth, "assets:savings", False)
     assert resp.status_code == 409
     assert "assets:savings" in resp.json()["detail"]
     assert json.loads(env["envelope_file"].read_text())["everyday_accounts"] == EVERYDAY
-    assert fake_git.calls == []
+    assert commits(fake_git) == 0
 
 
-def test_put_refuses_bad_names(client, auth, fake_hledger, seed_envelopes):
+def test_put_refuses_turning_on_an_account_with_assigned_transfers(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    # R1: the transfer was assigned as -1000; counting the TFSA would make it 0 and open a gap.
+    seed_envelopes(base_env_data(
+        everyday_accounts=EVERYDAY,
+        matched_hledger_txns=[_txn_id(TO_TFSA)],
+        history=[{"date": "2026-01-15", "type": "expense", "envelope": "chequing", "amount": -1000.0, "txn_id": _txn_id(TO_TFSA)}],
+    ))
+    fake_hledger.set_txns([OPENING, TFSA_OPENING, TO_TFSA])
+    resp = put(client, auth, "assets:invest:tfsa", True)
+    assert resp.status_code == 409
+    assert "assets:invest:tfsa" in resp.json()["detail"]
+    assert "assets:invest:tfsa" not in json.loads(env["envelope_file"].read_text())["everyday_accounts"]
+    assert commits(fake_git) == 0
+
+
+def test_put_turns_on_after_a_dismissed_transfer(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    # C7 recovery: a dismissed transfer recorded nothing, so turning the account on is safe.
+    to_chq2 = make_txn("2026-02-01", "To chequing2", [("assets:chequing2", 500), ("assets:chequing", -500)], tindex=4)
+    seed_envelopes(base_env_data(everyday_accounts=EVERYDAY, matched_hledger_txns=[_txn_id(to_chq2)]))
+    fake_hledger.set_txns([OPENING, to_chq2])
+    assert put(client, auth, "assets:chequing2", True).status_code == 200
+
+
+def test_put_drops_pending_that_no_longer_moves_everyday_money(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    # R2: C7 in the wrong order. The pending outflow is 0 once chequing2 counts.
+    to_chq2 = make_txn("2026-02-01", "To chequing2", [("assets:chequing2", 500), ("assets:chequing", -500)], tindex=4)
+    coffee = make_txn("2026-02-02", "Coffee", [("expenses:food:coffee", 5), ("assets:chequing", -5)], tindex=5)
+    pending = [
+        {"txn_id": _txn_id(to_chq2), "date": "2026-02-01", "description": "To chequing2", "amount": 500.0, "type": "expense", "suggested_envelope": None, "accounts": []},
+        {"txn_id": _txn_id(coffee), "date": "2026-02-02", "description": "Coffee", "amount": 5.0, "type": "expense", "suggested_envelope": None, "accounts": []},
+    ]
+    seed_envelopes(base_env_data(everyday_accounts=EVERYDAY, pending=pending))
+    fake_hledger.set_txns([OPENING, to_chq2, coffee])
+    assert put(client, auth, "assets:chequing2", True).status_code == 200
+    left = json.loads(env["envelope_file"].read_text())["pending"]
+    assert [p["description"] for p in left] == ["Coffee"]
+
+
+def test_put_reamounts_pending_whose_amount_changed(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    # A purchase split across chequing and a newly counted card: the outflow grows.
+    split = make_txn("2026-02-03", "Split", [("expenses:misc", 30), ("assets:chequing", -10), ("liabilities:card2", -20)], tindex=6)
+    pending = [{"txn_id": _txn_id(split), "date": "2026-02-03", "description": "Split", "amount": 10.0, "type": "expense", "suggested_envelope": None, "accounts": []}]
+    seed_envelopes(base_env_data(everyday_accounts=EVERYDAY, pending=pending))
+    fake_hledger.set_txns([OPENING, split])
+    put(client, auth, "liabilities:card2", True)
+    left = json.loads(env["envelope_file"].read_text())["pending"]
+    assert left[0]["amount"] == 30.0
+
+
+def test_put_from_missing_list_writes_the_fill_plus_the_change(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    seed_envelopes(base_env_data())
+    fake_hledger.set_txns([OPENING])
+    assert put(client, auth, "assets:chequing2", True).status_code == 200
+    assert json.loads(env["envelope_file"].read_text())["everyday_accounts"] == EVERYDAY[:1] + ["assets:chequing2"] + EVERYDAY[1:]
+
+
+@pytest.mark.parametrize("account", ["assets", "expenses:food", "  "])
+def test_put_refuses_bad_names(client, auth, fake_hledger, seed_envelopes, account):
     seed_envelopes(base_env_data(everyday_accounts=EVERYDAY))
-    resp = client.put("/envelopes/everyday", headers=auth, json={"accounts": ["assets"]})
-    assert resp.status_code == 422
+    assert put(client, auth, account, True).status_code == 422
 
 
 def test_put_missing_body_422(client, auth, seed_envelopes):
     seed_envelopes(base_env_data(everyday_accounts=EVERYDAY))
     assert client.put("/envelopes/everyday", headers=auth, json={}).status_code == 422
+
+
+def test_first_get_on_an_empty_journal_writes_nothing(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    # R4: an empty fill would turn every account off for good.
+    seed_envelopes(base_env_data())
+    fake_hledger.set_txns([])
+    body = client.get("/envelopes/everyday", headers=auth).json()
+    assert body["accounts"] == []
+    assert "everyday_accounts" not in json.loads(env["envelope_file"].read_text())
+    assert fake_git.calls == []
+
+
+def test_fill_leaves_out_a_bare_root_account(client, auth, env, fake_hledger, fake_git, seed_envelopes):
+    # R6: a posting to plain `assets` must not reach the list.
+    quick = make_txn("2026-01-03", "Quick", [("assets", 10), ("income:gifts", -10)], tindex=7)
+    seed_envelopes(base_env_data())
+    fake_hledger.set_txns([OPENING, quick])
+    body = client.get("/envelopes/everyday", headers=auth).json()
+    assert "assets" not in body["accounts"]
+    assert body["accounts"] == EVERYDAY
 
 
 # --- Scan and reconcile use the list -----------------------------------------------

@@ -8,10 +8,10 @@ from fastapi import APIRouter, HTTPException, Security
 
 from ..auth import verify_token
 from ..config import get_settings
-from ..everyday import is_everyday, turned_off_with_history, used_accounts, validate
+from ..everyday import is_everyday, turned_off_with_history, used_accounts, validate, with_account
 from ..git_ops import git_transaction
 from ..hledger import run_hledger
-from ..models import Assignment, EnvAdjust, EnvCreate, EnvTransfer, EverydayAccounts, ReconcileAck
+from ..models import Assignment, EnvAdjust, EnvCreate, EnvTransfer, EverydayChange, ReconcileAck
 from ..storage import load_json, save_json
 
 router = APIRouter()
@@ -210,6 +210,22 @@ def get_envelopes(token: str = Security(verify_token)):
     return _load_env_data()
 
 
+def _pending_entry(txn: dict, tid: str, delta: float, envelopes: list) -> dict:
+    is_inflow = delta > 0
+    # Income gets no suggestion (you decide how to divide it). An
+    # outflow, or a refund, belongs to its expense account's envelope.
+    suggestion = _suggest_envelope(txn, envelopes) if (not is_inflow or _is_refund(txn)) else None
+    return {
+        "txn_id": tid,
+        "date": txn.get("tdate", ""),
+        "description": txn.get("tdescription", ""),
+        "amount": abs(delta),
+        "type": "income" if is_inflow else "expense",
+        "suggested_envelope": suggestion,
+        "accounts": [p.get("paccount", "") for p in txn.get("tpostings", [])],
+    }
+
+
 @router.post("/envelopes/scan")
 def scan_transactions(token: str = Security(verify_token)):
     """
@@ -241,22 +257,7 @@ def scan_transactions(token: str = Security(verify_token)):
         delta = _liquid_delta(txn, everyday)
         if delta == 0:
             continue
-        is_inflow = delta > 0
-        amt = abs(delta)
-
-        # Income gets no suggestion (you decide how to divide it). An
-        # outflow, or a refund, belongs to its expense account's envelope.
-        suggestion = _suggest_envelope(txn, envelopes) if (not is_inflow or _is_refund(txn)) else None
-
-        pending_entry = {
-            "txn_id": tid,
-            "date": txn.get("tdate", ""),
-            "description": txn.get("tdescription", ""),
-            "amount": amt,
-            "type": "income" if is_inflow else "expense",
-            "suggested_envelope": suggestion,
-            "accounts": [p.get("paccount", "") for p in txn.get("tpostings", [])],
-        }
+        pending_entry = _pending_entry(txn, tid, delta, envelopes)
         data["pending"].append(pending_entry)
         pending_ids.add(tid)
         added.append(pending_entry)
@@ -604,9 +605,10 @@ def reconcile_ack(body: ReconcileAck, token: str = Security(verify_token)):
 
 # --- Everyday accounts ---------------------------------------------------------
 
-def _everyday_summary(everyday: list[str], txns: list[dict]) -> dict:
+def _everyday_summary(everyday: list[str] | None, txns: list[dict]) -> dict:
     """The list with its two totals. `cash` is everyday assets, `owing` is
-    everyday liabilities as a positive amount owed."""
+    everyday liabilities as a positive amount owed. A missing list counts
+    every account and is reported as empty."""
     cash = owing = 0.0
     for txn in txns:
         for p in txn.get("tpostings", []):
@@ -618,42 +620,106 @@ def _everyday_summary(everyday: list[str], txns: list[dict]) -> dict:
             else:
                 owing -= _extract_amount(p)
     return {
-        "accounts": everyday,
+        "accounts": everyday or [],
         "cash": round(cash, 2),
         "owing": round(owing, 2),
         "used_accounts": used_accounts(txns),
     }
 
 
+def _newly_counted_with_assignments(data: dict, txns: list[dict], old: list[str] | None, new: list[str]) -> list[str]:
+    """Accounts the new list starts counting whose transactions already moved
+    envelope money. Counting them would change those transactions' amount
+    after the fact and open a gap. Dismissed ones recorded nothing, so they
+    don't block (the second-chequing recovery)."""
+    newly = {a for a in used_accounts(txns) if is_everyday(a, new) and not is_everyday(a, old)}
+    if not newly:
+        return []
+    recorded: dict[str, float] = {}
+    for h in data.get("history", []):
+        if h.get("txn_id"):
+            key = _day_desc(h["txn_id"])
+            recorded[key] = recorded.get(key, 0.0) + float(h.get("amount", 0))
+    blocked = set()
+    for txn, tid in zip(txns, _txn_ids(txns)):
+        touched = {p.get("paccount", "") for p in txn.get("tpostings", [])} & newly
+        if touched and abs(recorded.get(_day_desc(tid), 0.0)) >= 0.005:
+            blocked |= touched
+    return sorted(blocked)
+
+
+def _repriced_pending(data: dict, txns: list[dict], everyday: list[str]) -> list[dict]:
+    """Pending items measured again under a new list: dropped when they no
+    longer move everyday money, re-amounted when the amount changed."""
+    by_id = dict(zip(_txn_ids(txns), txns))
+    envelopes = data.get("envelopes", [])
+    kept = []
+    for p in data.get("pending", []):
+        txn = by_id.get(p["txn_id"])
+        if txn is None:
+            kept.append(p)
+            continue
+        delta = _liquid_delta(txn, everyday)
+        if delta != 0:
+            kept.append(_pending_entry(txn, p["txn_id"], delta, envelopes))
+    return kept
+
+
 @router.get("/envelopes/everyday")
 def get_everyday(token: str = Security(verify_token)):
     """Everyday accounts with their totals. The first call writes the list,
-    filled with every account in use, so accounts added later start off."""
+    filled with every account in use, so accounts added later start off. A
+    journal with no such accounts yet is left unfilled."""
     data = _load_env_data()
     txns = _journal_txns()
-    if data.get("everyday_accounts") is None:
-        data["everyday_accounts"] = used_accounts(txns)
+    fill = used_accounts(txns)
+    if data.get("everyday_accounts") is None and fill:
         settings = get_settings()
         with git_transaction([settings.envelope_data_file], "envelopes: set everyday accounts"):
-            _save_env_data(data)
-    return _everyday_summary(data["everyday_accounts"], txns)
+            # Read again under the lock so a write from another device isn't lost.
+            data = _load_env_data()
+            if data.get("everyday_accounts") is None:
+                data["everyday_accounts"] = fill
+                _save_env_data(data)
+    return _everyday_summary(data.get("everyday_accounts"), txns)
 
 
 @router.put("/envelopes/everyday")
-def put_everyday(body: EverydayAccounts, token: str = Security(verify_token)):
-    """Replace the everyday accounts. Refuses to turn off an account that has
-    transactions in this journal (409)."""
-    accounts = validate(body.accounts)
-    data = _load_env_data()
+def put_everyday(body: EverydayChange, token: str = Security(verify_token)):
+    """Turn one account on or off. Refuses (409) to turn off an account with
+    transactions, or to turn on one whose transactions are already in
+    envelopes. Pending items are measured again under the new list."""
+    cleaned = validate([body.account])
+    if not cleaned:
+        raise HTTPException(status_code=422, detail="Choose an account.")
+    account = cleaned[0]
     txns = _journal_txns()
-    blocked = turned_off_with_history(data.get("everyday_accounts"), accounts, txns)
-    if blocked:
-        raise HTTPException(
-            status_code=409,
-            detail=f"{blocked[0]} has transactions this year, so it can't be turned off until the new year.",
-        )
-    data["everyday_accounts"] = accounts
+    data = _load_env_data()
+    stored = data.get("everyday_accounts")
+    current = stored if stored is not None else used_accounts(txns)
+    new = with_account(current, account, body.on)
+    if stored is not None and new == stored:
+        return _everyday_summary(stored, txns)
+
     settings = get_settings()
-    with git_transaction([settings.envelope_data_file], f"envelopes: everyday accounts ({len(accounts)})"):
+    verb = "on" if body.on else "off"
+    with git_transaction([settings.envelope_data_file], f"envelopes: everyday {account} {verb}"):
+        data = _load_env_data()
+        old = data.get("everyday_accounts")
+        new = with_account(old if old is not None else used_accounts(txns), account, body.on)
+        turned_off = turned_off_with_history(old, new, txns)
+        if turned_off:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{turned_off[0]} has transactions this year, so it can't be turned off until the new year.",
+            )
+        assigned = _newly_counted_with_assignments(data, txns, old, new)
+        if assigned:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Transfers with {assigned[0]} are already in your envelopes, so it can't be turned on until the new year.",
+            )
+        data["everyday_accounts"] = new
+        data["pending"] = _repriced_pending(data, txns, new)
         _save_env_data(data)
-    return _everyday_summary(accounts, txns)
+    return _everyday_summary(new, txns)

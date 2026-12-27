@@ -4,6 +4,7 @@ from fastapi import APIRouter, Header, HTTPException, Security
 
 from ..auth import verify_token
 from ..config import get_settings
+from ..declare import append_declarations, check_declarable
 from ..git_ops import git_revert_head, git_transaction, run_git
 from ..idempotency import run_once
 from ..models import Transaction, UndoBody
@@ -61,15 +62,29 @@ def _append_transaction(tx: Transaction) -> dict:
             f"    {tx.account2}    {tx.currency}{amount2:.2f}\n"
         )
 
+    declare = list(dict.fromkeys(tx.declare))
+    if declare and not settings.accounts_file:
+        raise HTTPException(
+            status_code=422,
+            detail="This journal has no accounts file, so a new account has to be declared on the desktop.",
+        )
+    for name in declare:
+        check_declarable(name, entry)
+
     raw_date, raw_desc = _entry_header(tx.raw_entry) if tx.raw_entry else (None, None)
     desc_label = tx.description or raw_desc or "transaction"
     date_label = tx.date or raw_date or "unknown"
     commit_message = f"add: {desc_label} {date_label}"
+    if declare:
+        commit_message += f" (declares {', '.join(declare)})"
 
-    with git_transaction([settings.journal_file], commit_message) as commit:
+    paths = [settings.journal_file] + ([settings.accounts_file] if declare else [])
+    with git_transaction(paths, commit_message) as commit:
         try:
             with open(settings.journal_file, "a") as f:
                 f.write(entry)
+            if declare:
+                append_declarations(settings.accounts_file, declare)
         except OSError as e:
             raise HTTPException(status_code=500, detail=f"Could not write to journal: {e}")
 

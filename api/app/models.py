@@ -12,6 +12,10 @@ class Transaction(BaseModel):
     amount2: float | None = None   # auto-calculated if omitted
     currency: str = Field(default_factory=lambda: get_settings().default_currency)
     raw_entry: str | None = None   # if set, written directly (supports comments)
+    declare: list[str] = Field(
+        default_factory=list,
+        description="New accounts to declare in the accounts file, in the same commit as the entry. Each must appear in the entry.",
+    )
 
 
 class Assignment(BaseModel):

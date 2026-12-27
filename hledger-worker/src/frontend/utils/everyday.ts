@@ -17,6 +17,17 @@ export interface EverydayRow {
 
 const LIQUID = /^(assets|liabilities):/;
 
+/** Could count as everyday money: an assets or liabilities sub-account. */
+export function isLiquidAccount(account: string): boolean {
+	return LIQUID.test(account);
+}
+
+/** The Everyday switch's starting position for a newly declared account. Money
+ * held for someone sits in an everyday account, so the debt has to count too. */
+export function everydayByDefault(account: string): boolean {
+	return account.startsWith('liabilities:holding:');
+}
+
 /** One row per assets or liabilities account, from declared, used and listed names. */
 export function everydayRows(declared: string[], used: string[], everyday: string[]): EverydayRow[] {
 	const names = new Set([...declared, ...used, ...everyday].filter(n => LIQUID.test(n)));

@@ -31,7 +31,7 @@ endpoints commit and push as one unit; a failed push rolls the change back (see
 
 | Method | Path | Body or parameters | Description |
 |--------|------|--------------------|-------------|
-| `POST` | `/add` | `{date, description, account1, amount1, account2, amount2?, currency?, raw_entry?}` | Check with `hledger check -s`, append, commit, push. Returns `commit`. `422` with hledger's message if the check fails. Optional `Idempotency-Key` header makes retries safe. `raw_entry` is written as given. `amount2` defaults to `-amount1` |
+| `POST` | `/add` | `{date, description, account1, amount1, account2, amount2?, currency?, raw_entry?, declare?}` | Check with `hledger check -s`, append, commit, push. Returns `commit`. `422` with hledger's message if the check fails, plus `undeclared_account` when an undeclared account was the reason. `declare` lists new accounts to add to the accounts file in the same commit; each must appear in the entry, and the journal must have an accounts file. Optional `Idempotency-Key` header makes retries safe. `raw_entry` is written as given. `amount2` defaults to `-amount1` |
 | `POST` | `/undo` | `{commit}` | Revert that save, only while it is still the latest commit. `409` once anything else was written |
 | `GET` | `/presets` | none | Add-transaction presets with accounts filled in from history. See [add-presets.md](add-presets.md) |
 | `GET` | `/descriptions` | none | Recent descriptions |
@@ -83,7 +83,7 @@ Details: [transaction-inbox.md](transaction-inbox.md).
 |--------|---------|
 | `401` | Wrong bearer token |
 | `409` | `/undo` after something else was written, or `PUT /envelopes/everyday` refusing an account change (see [everyday-accounts.md](everyday-accounts.md)) |
-| `422` | `/add` or `/inbox/post` entry fails `hledger check -s`; nothing is committed |
+| `422` | `/add` or `/inbox/post` entry fails `hledger check -s`; nothing is committed. The body is `{detail, undeclared_account}`, the second naming the account when that was the reason, else `null` |
 | `500` | `BEARER_TOKEN` unset, or a journal write failed |
 | `503` | A data file is not configured or missing |
 

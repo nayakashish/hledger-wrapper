@@ -2,6 +2,9 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { ChevronLeftIcon, CloseIcon } from '../Icons';
 import EntryPreview from '../EntryPreview';
+import DeclarePrompt from './DeclarePrompt';
+import { apiPut } from '../../utils/api';
+import { everydayByDefault, isLiquidAccount } from '../../utils/everyday';
 import type { AddFormState, PredictedPosting, Preset } from '../../types';
 import { localDate } from '../../utils/format';
 
@@ -127,6 +130,10 @@ export default function AddSheet({
 	const [submitError, setSubmitError] = useState('');
 	// hledger's reason for refusing the entry, shown under the preview.
 	const [checkError, setCheckError] = useState('');
+	// The undeclared account the check named, offered for declaring.
+	const [newAccount, setNewAccount] = useState<string | null>(null);
+	// Accounts confirmed for declaring, with the Everyday switch for each.
+	const [declared, setDeclared] = useState<Record<string, boolean>>({});
 	// One key per draft text: a retry of the same entry reuses it, so the API
 	// returns the first save instead of adding a copy. Editing makes a new one.
 	const draftKey = useRef<{ text: string; key: string } | null>(null);
@@ -141,6 +148,8 @@ export default function AddSheet({
 			setSubmitting(false);
 			setSubmitError('');
 			setCheckError('');
+			setNewAccount(null);
+			setDeclared({});
 			draftKey.current = null;
 		}
 	}, [isOpen]);
@@ -179,10 +188,25 @@ export default function AddSheet({
 		setStepIdx(1);
 	};
 
-	const handleSubmit = async (rawEntry: string) => {
+	// After a save that declared accounts, turn on the ones marked Everyday.
+	// A failure here leaves the entry saved, so it only needs a note.
+	const turnOnEveryday = async (accounts: string[]) => {
+		for (const account of accounts) {
+			try {
+				await apiPut('/api/envelopes/everyday', { account, on: true });
+			} catch (e) {
+				showToast(`Saved, but ${account} isn't everyday yet: ` + (e instanceof Error ? e.message : String(e)) + '. Turn it on in Settings.', 6000);
+			}
+		}
+	};
+
+	const handleSubmit = async (rawEntry: string, declare: Record<string, boolean>) => {
 		setSubmitting(true);
 		setSubmitError('');
 		setCheckError('');
+		setNewAccount(null);
+		// Only accounts still in the text: an edit may have replaced one with an existing account.
+		const toDeclare = Object.keys(declare).filter(a => rawEntry.includes(a));
 		if (draftKey.current?.text !== rawEntry) {
 			draftKey.current = { text: rawEntry, key: crypto.randomUUID() };
 		}
@@ -190,19 +214,25 @@ export default function AddSheet({
 			const r = await fetch('/api/add', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', 'Idempotency-Key': draftKey.current.key },
-				body: JSON.stringify({ raw_entry: rawEntry }),
+				body: JSON.stringify({ raw_entry: rawEntry, declare: toDeclare }),
 			});
 			if (!r.ok) {
-				const err = await r.json() as { detail?: unknown };
+				const err = await r.json() as { detail?: unknown; undeclared_account?: string | null };
 				// A failed journal check is a 422 with hledger's text; the draft stays for fixing.
 				if (r.status === 422 && typeof err.detail === 'string') {
 					setCheckError(err.detail);
+					const account = err.undeclared_account;
+					if (account && !toDeclare.includes(account)) {
+						setNewAccount(account);
+						setDeclared(prev => ({ ...prev, [account]: prev[account] ?? everydayByDefault(account) }));
+					}
 					setSubmitting(false);
 					return;
 				}
 				throw new Error(typeof err.detail === 'string' ? err.detail : String(r.status));
 			}
 			const saved = await r.json() as { commit?: string };
+			await turnOnEveryday(toDeclare.filter(a => isLiquidAccount(a) && declare[a]));
 			onClose();
 			await onSuccess(saved.commit);
 		} catch (e) {
@@ -325,6 +355,9 @@ export default function AddSheet({
 							form={form}
 							submitting={submitting}
 							checkError={checkError}
+							newAccount={newAccount}
+							declared={declared}
+							onDeclaredChange={setDeclared}
 							onSubmit={handleSubmit}
 							onBack={goBack}
 						/>
@@ -770,13 +803,19 @@ function PreviewStep({
 	form,
 	submitting,
 	checkError,
+	newAccount,
+	declared,
+	onDeclaredChange,
 	onSubmit,
 	onBack,
 }: {
 	form: AddFormState;
 	submitting: boolean;
 	checkError: string;
-	onSubmit: (raw: string) => Promise<void>;
+	newAccount: string | null;
+	declared: Record<string, boolean>;
+	onDeclaredChange: (declared: Record<string, boolean>) => void;
+	onSubmit: (raw: string, declare: Record<string, boolean>) => Promise<void>;
 	onBack: () => void;
 }) {
 	const { date, description, account1, amount1, account2 } = form;
@@ -791,6 +830,9 @@ function PreviewStep({
 		`    ${account2 || ''}    ${sign(amount2)}${fmt(amount2)}`;
 
 	const [text, setText] = useState(entryText);
+	// Edited away, the prompt closes and a plain save no longer declares it.
+	const offerDeclare = newAccount !== null && text.includes(newAccount);
+	const withoutPrompted = Object.fromEntries(Object.entries(declared).filter(([a]) => a !== newAccount));
 
 	return (
 		<>
@@ -799,7 +841,13 @@ function PreviewStep({
 				Edit directly to add comments (use ; for inline comments)
 			</div>
 			<EntryPreview value={text} onChange={setText} />
-			{checkError && (
+			{offerDeclare ? (
+				<DeclarePrompt
+					account={newAccount}
+					everyday={declared[newAccount] ?? false}
+					onEverydayChange={on => onDeclaredChange({ ...declared, [newAccount]: on })}
+				/>
+			) : checkError && (
 				<div className="check-error" role="alert">
 					<div className="check-error-title">The journal check rejected this entry. Nothing was saved.</div>
 					<pre className="check-error-detail">{checkError}</pre>
@@ -808,9 +856,9 @@ function PreviewStep({
 			<button
 				className="confirm-btn"
 				disabled={submitting}
-				onClick={() => void onSubmit(text)}
+				onClick={() => void onSubmit(text, offerDeclare ? declared : withoutPrompted)}
 			>
-				{submitting ? 'Saving...' : 'Confirm & Save'}
+				{submitting ? 'Saving...' : offerDeclare ? 'Declare & Save' : 'Confirm & Save'}
 			</button>
 			<button className="cancel-btn" onClick={onBack}>Go back & edit</button>
 		</>

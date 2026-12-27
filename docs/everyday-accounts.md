@@ -451,6 +451,11 @@ You want this one **on**, but new accounts start off.
    declared.
 3. Move money into it.
 
+From the phone, steps 1 and 2 happen in one go: save the first entry that uses
+the new account, and the add sheet offers **Declare & Save** with an **Everyday
+account** switch. Turn the switch on, and the account counts from that first
+entry.
+
 The transfer from the old chequing then has a liquid delta of **0**, so
 Envelopes see nothing and the home tiles don't change. Spending from the new
 account is scanned like spending from the old one.
@@ -630,8 +635,8 @@ cd hledger-worker && npm test
 - **Turning off an account with history waits for the new year** (4.2), and so
   does turning on one whose transactions are already in envelopes (4.4).
 - **Market value of investments isn't shown.** Record them at cost (C4).
-- **A new card or chequing account must be turned on before use** (C7, C8). A
-  later "declare account" flow is planned to ask "Everyday account?" at the
-  moment an account is created.
+- **A new card or chequing account must be turned on before use** (C7, C8).
+  Declaring it from the add sheet asks "Everyday account?" at that moment.
+  An account declared on the desktop has to be turned on in Settings.
 - **The list is per journal.** Switching to another journal shows that
   journal's list, and a journal with no envelope data file has none.

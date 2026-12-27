@@ -80,7 +80,8 @@ class FakeHledger:
     def check(self, journal_file: str) -> None:
         self.checked.append(journal_file)
         if self.fail_check is not None:
-            raise HTTPException(status_code=422, detail=self.fail_check)
+            from app.hledger import JournalCheckError, undeclared_account
+            raise JournalCheckError(self.fail_check, undeclared_account(self.fail_check))
 
     def __call__(self, *args):
         self.calls.append(args)

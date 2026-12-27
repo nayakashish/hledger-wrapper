@@ -4,6 +4,13 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
+- feat: **Add a new account from the phone.** When a save is refused because
+  an account isn't declared, the add sheet names it in full and offers
+  **Declare & Save**: the `account` line goes into the accounts file in the same
+  commit as the entry, and the journal check still runs. For an assets or
+  liabilities account there's an **Everyday account** switch, so a new chequing
+  account or card counts from its first transaction. Edit the entry instead to
+  use an existing account.
 - feat: **Everyday accounts.** Choose which accounts count as everyday money in
   Settings, Everyday accounts. The home tiles are now Everyday cash, Cards owing and
   Everyday net, and the envelope sync checks against everyday accounts only.

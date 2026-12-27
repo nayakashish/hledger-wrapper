@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { covers, everydayRows, pendingKind } from '../src/frontend/utils/everyday.ts';
+import { covers, everydayByDefault, everydayRows, isLiquidAccount, pendingKind } from '../src/frontend/utils/everyday.ts';
 
 test('covers itself and sub-accounts, not a longer name', () => {
 	assert.equal(covers('assets:chequing', 'assets:chequing'), true);
@@ -45,4 +45,17 @@ test('pendingKind tells income from money in', () => {
 	assert.equal(pendingKind({ type: 'income', accounts: ['assets:chequing', 'assets:invest:tfsa'] }), 'money-in');
 	assert.equal(pendingKind({ type: 'income', suggested_envelope: 'groceries', accounts: [] }), 'refund');
 	assert.equal(pendingKind({ type: 'expense', accounts: [] }), 'expense');
+});
+
+test('isLiquidAccount needs an assets or liabilities sub-account', () => {
+	assert.equal(isLiquidAccount('assets:chequing2'), true);
+	assert.equal(isLiquidAccount('liabilities:card2'), true);
+	assert.equal(isLiquidAccount('assets'), false);
+	assert.equal(isLiquidAccount('expenses:food'), false);
+});
+
+test('only holding accounts start as everyday', () => {
+	assert.equal(everydayByDefault('liabilities:holding:sam'), true);
+	assert.equal(everydayByDefault('assets:invest:tfsa'), false);
+	assert.equal(everydayByDefault('liabilities:card2'), false);
 });

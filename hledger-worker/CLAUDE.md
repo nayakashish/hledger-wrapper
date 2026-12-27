@@ -93,6 +93,7 @@ hledger-worker/
             │   └── EnvelopesView.tsx
             └── sheets/
                 ├── AddSheet.tsx      ← preset picker + per-preset step plan
+                ├── DeclarePrompt.tsx ← new-account prompt under the preview (Declare & Save, Everyday switch)
                 ├── DetailSheet.tsx   ← shared bottom sheet (txn + env detail)
                 ├── AssignSheet.tsx
                 ├── SettingsSheet.tsx ← drill-in sections: Config (journals), Everyday accounts (EverydayAccountsSection.tsx)
@@ -151,7 +152,7 @@ unchanged by that structure.
 | `/api/journal-span` | GET | First/last transaction dates, the reference date views use as "now", and `live` (see below) |
 | `/api/transactions` | GET | `?month=YYYY-MM`; defaults to the reference month |
 | `/api/search` | GET | `?q=<query>` full-text search |
-| `/api/add` | POST | Append transaction to journal; returns the `commit` for `/api/undo` |
+| `/api/add` | POST | Append transaction to journal; returns the `commit` for `/api/undo`. A failed check's 422 carries `undeclared_account`; `declare: [names]` adds them to the accounts file in the same commit |
 | `/api/undo` | POST | `{commit}` reverts that save if it is still the latest commit, else 409; `inbox: true` when an inbox post went back to the inbox |
 | `/api/accounts` | GET | Chart of accounts — declared accounts from the CoA journal when `ACCOUNTS_FILE` is set in the server `.env`, else accounts used in the journal |
 | `/api/descriptions` | GET | List of recent descriptions |

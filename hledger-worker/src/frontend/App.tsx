@@ -397,6 +397,19 @@ export default function App() {
 		await syncNow();
 	}, [syncNow, offerUndo]);
 
+	// Saved straight away (not only on sync), so Settings is right after the app
+	// reopens. Envelopes reload because the change can drop or re-amount pending items.
+	const handleEverydayChange = useCallback((everyday: EverydaySummary) => {
+		const next = { ...cacheRef.current, everyday };
+		setCache(next);
+		try {
+			localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+		} catch {
+			// storage full — ignore
+		}
+		void loadEnvelopes();
+	}, [loadEnvelopes]);
+
 	const handleEnvAction = useCallback(async () => {
 		await loadEnvelopes();
 	}, [loadEnvelopes]);
@@ -531,7 +544,7 @@ export default function App() {
 					showToast={showToast}
 					accountsList={accountsList}
 					everyday={cache.everyday ?? null}
-					onEverydayChange={everyday => setCache(prev => ({ ...prev, everyday }))}
+					onEverydayChange={handleEverydayChange}
 				/>
 			</JournalSpanProvider>
 		</PrivacyProvider>

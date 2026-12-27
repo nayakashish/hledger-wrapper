@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { covers, everydayRows, pendingKind, withAccount } from '../src/frontend/utils/everyday.ts';
+import { covers, everydayRows, pendingKind } from '../src/frontend/utils/everyday.ts';
 
 test('covers itself and sub-accounts, not a longer name', () => {
 	assert.equal(covers('assets:chequing', 'assets:chequing'), true);
@@ -38,12 +38,6 @@ test('an off account with history is not locked', () => {
 	const [row] = everydayRows([], ['assets:invest:tfsa'], []);
 	assert.equal(row.hasHistory, true);
 	assert.equal(row.locked, false);
-});
-
-test('withAccount adds and removes only that entry', () => {
-	assert.deepEqual(withAccount(['assets:savings'], 'assets:chequing', true), ['assets:chequing', 'assets:savings']);
-	assert.deepEqual(withAccount(['assets:chequing', 'assets:savings'], 'assets:chequing', false), ['assets:savings']);
-	assert.deepEqual(withAccount(['assets:chequing'], 'assets:chequing', true), ['assets:chequing']);
 });
 
 test('pendingKind tells income from money in', () => {

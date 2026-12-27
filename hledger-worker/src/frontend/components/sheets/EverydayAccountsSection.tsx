@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { apiPut } from '../../utils/api';
-import { everydayRows, withAccount, type EverydayRow } from '../../utils/everyday';
+import { everydayRows, type EverydayRow } from '../../utils/everyday';
 import type { EverydaySummary } from '../../types';
 
 interface Props {
@@ -30,8 +30,10 @@ export default function EverydayAccountsSection({ declared, everyday, onChange, 
 		if (saving || row.via || row.locked) return;
 		setSaving(row.account);
 		try {
+			// One change, applied by the server to its own list, so a stale copy here can't undo anything.
 			const next = await apiPut<EverydaySummary>('/api/envelopes/everyday', {
-				accounts: withAccount(everyday.accounts, row.account, !row.on),
+				account: row.account,
+				on: !row.on,
 			});
 			onChange(next);
 		} catch (e) {

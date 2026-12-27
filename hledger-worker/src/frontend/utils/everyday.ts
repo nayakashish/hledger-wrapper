@@ -1,6 +1,6 @@
 import type { PendingTxn } from '../types';
 
-/** Mirrors the API's rule: an entry covers itself and its sub-accounts. */
+/** Mirrors the API's rule: an entry covers itself and its sub-accounts. Used only to draw the Settings rows. */
 export function covers(entry: string, account: string): boolean {
 	return account === entry || account.startsWith(entry + ':');
 }
@@ -33,12 +33,6 @@ export function everydayRows(declared: string[], used: string[], everyday: strin
 			locked: entry !== null && hasHistory,
 		};
 	});
-}
-
-/** The list after switching one account. Only its own entry changes. */
-export function withAccount(everyday: string[], account: string, on: boolean): string[] {
-	const rest = everyday.filter(e => e !== account);
-	return on ? [...rest, account].sort() : rest;
 }
 
 export type PendingKind = 'expense' | 'income' | 'refund' | 'money-in';

@@ -95,6 +95,7 @@ hledger-worker/
                 ├── AddSheet.tsx      ← preset picker + per-preset step plan
                 ├── DetailSheet.tsx   ← shared bottom sheet (txn + env detail)
                 ├── AssignSheet.tsx
+                ├── SettingsSheet.tsx ← drill-in sections: Config (journals), Everyday accounts (EverydayAccountsSection.tsx)
                 └── InboxSheet.tsx    ← transaction inbox review (list + review)
 ```
 
@@ -163,6 +164,8 @@ unchanged by that structure.
 | `/api/envelopes/dismiss` | POST | Dismiss a pending transaction |
 | `/api/envelopes/create` | POST | Create a new envelope |
 | `/api/envelopes/<id>` | DELETE | Delete an envelope |
+| `/api/envelopes/everyday` | GET | Everyday accounts with `cash` and `owing` (home tiles, envelope sync); the first call writes the list |
+| `/api/envelopes/everyday` | PUT | Turn one everyday account on or off (`{account, on}`); 409 when turning off one with transactions, or on one already in envelopes |
 | `/api/version` | GET | App version + code-repo commit/branch this server is running (shown in Settings) |
 | `/api/presets` | GET | Add-transaction presets with accounts/titles resolved from journal history (see `docs/add-presets.md`) |
 | `/api/monthly-detail` | GET | Monthly breakdown with transaction drilldown |

@@ -1,48 +1,36 @@
-import { extractAmount, amountClass } from '../utils/format';
-import type { BalanceRow } from '../types';
+import { amountClass } from '../utils/format';
+import type { EverydaySummary } from '../types';
 import MaskedAmount from './MaskedAmount';
 
 interface Props {
-	balance: BalanceRow[][] | null;
+	everyday: EverydaySummary | null;
 }
 
-export default function SummaryCards({ balance }: Props) {
-	if (!balance) return null;
+// Everyday accounts only, so a savings or investment account never shows here.
+// The third tile is a placeholder until a better metric is chosen.
+export default function SummaryCards({ everyday }: Props) {
+	if (!everyday) return null;
 
-	const rows = Array.isArray(balance[0]) ? balance[0] : [];
-	let assets = 0;
-	let liabilities = 0;
-	let commodity = '$';
-
-	rows.forEach(row => {
-		const name = row[0];
-		const amounts = row[3];
-		const { val, commodity: com } = extractAmount(amounts);
-		commodity = com || commodity;
-		if (name.startsWith('assets')) assets += val;
-		if (name.startsWith('liabilities')) liabilities += val;
-	});
-
-	const net = assets + liabilities;
+	const net = everyday.cash - everyday.owing;
 
 	return (
 		<div className="summary-cards">
 			<div className="summary-card">
-				<div className="card-label">Assets</div>
+				<div className="card-label">Everyday cash</div>
 				<div className="card-value amount-positive">
-					<MaskedAmount value={assets} commodity={commodity} />
+					<MaskedAmount value={everyday.cash} />
 				</div>
 			</div>
 			<div className="summary-card">
-				<div className="card-label">Liabilities</div>
+				<div className="card-label">Cards owing</div>
 				<div className="card-value amount-negative">
-					<MaskedAmount value={Math.abs(liabilities)} commodity={commodity} />
+					<MaskedAmount value={everyday.owing} />
 				</div>
 			</div>
 			<div className="summary-card">
-				<div className="card-label">Net Worth</div>
+				<div className="card-label">Everyday net</div>
 				<div className={`card-value ${amountClass(net)}`}>
-					<MaskedAmount value={net} commodity={commodity} />
+					<MaskedAmount value={net} />
 				</div>
 			</div>
 		</div>

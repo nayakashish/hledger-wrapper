@@ -4,6 +4,7 @@ import { fmtAmount, amountClass } from '../../utils/format';
 import { apiPost } from '../../utils/api';
 import { allocateByPercent, percentOfTotal } from '../../utils/splitAllocation';
 import { CloseIcon } from '../Icons';
+import { pendingKind } from '../../utils/everyday';
 import type { PendingTxn, EnvelopeData } from '../../types';
 
 interface Props {
@@ -26,7 +27,7 @@ export default function AssignSheet({ txn, envData, onClose, onSuccess, showToas
 			<div className="assign-sheet-inner">
 				<div className="assign-header">
 					<span className="assign-title">
-						{txn.type === 'income' ? (txn.suggested_envelope ? 'Assign refund' : 'Allocate income') : 'Assign expense'}
+						{TITLES[pendingKind(txn)]}
 					</span>
 					<button className="assign-close" onClick={onClose} aria-label="Close">
 						<CloseIcon />
@@ -53,6 +54,13 @@ export default function AssignSheet({ txn, envData, onClose, onSuccess, showToas
 		</div>
 	);
 }
+
+const TITLES = {
+	expense: 'Assign expense',
+	income: 'Allocate income',
+	refund: 'Assign refund',
+	'money-in': 'Money in',
+} as const;
 
 // ── Shared toggle button group (Single/Split, Amount/Percent) ────────────────
 
@@ -384,6 +392,8 @@ function IncomeSplit({
 	// A refund arrives with the envelope of the expense it reverses, and
 	// goes back there in full rather than through the income defaults.
 	const isRefund = !!txn.suggested_envelope;
+	// Money back from an off account, such as a TFSA, isn't income: no tithe or savings defaults.
+	const isMoneyIn = pendingKind(txn) === 'money-in';
 
 	const initAmounts = () => {
 		if (isRefund) {
@@ -392,6 +402,9 @@ function IncomeSplit({
 				init[e.id] = e.id === txn.suggested_envelope ? txn.amount.toFixed(2) : '';
 			});
 			return init;
+		}
+		if (isMoneyIn) {
+			return Object.fromEntries(envData.envelopes.map(e => [e.id, '']));
 		}
 		const tithe = Math.round(txn.amount * tithePct * 100) / 100;
 		const savings = Math.round(txn.amount * savingsPct * 100) / 100;
@@ -408,7 +421,7 @@ function IncomeSplit({
 	const handleSubmit = async (splits: { envelope_id: string; amount: number }[]) => {
 		try {
 			await apiPost('/api/envelopes/assign', { txn_id: txn.txn_id, splits });
-			showToast(isRefund ? 'Refund assigned' : 'Income allocated');
+			showToast(isRefund ? 'Refund assigned' : isMoneyIn ? 'Money in assigned' : 'Income allocated');
 			onClose();
 			await onSuccess();
 		} catch (e) {
@@ -433,10 +446,10 @@ function IncomeSplit({
 			txn={txn}
 			envData={envData}
 			initAmounts={initAmounts}
-			showDefaultsButton={!isRefund}
+			showDefaultsButton={!isRefund && !isMoneyIn}
 			onResetDefaults={initAmounts}
-			helperText={isRefund ? 'Money back on an expense. It returns to that envelope.' : 'Split this income across envelopes.'}
-			submitLabel={isRefund ? 'Assign refund' : 'Allocate income'}
+			helperText={isRefund ? 'Money back on an expense. It returns to that envelope.' : isMoneyIn ? 'Money back from an account that isn\'t everyday. Put it in the envelopes it belongs to.' : 'Split this income across envelopes.'}
+			submitLabel={isRefund ? 'Assign refund' : isMoneyIn ? 'Assign' : 'Allocate income'}
 			onSubmit={handleSubmit}
 			onDismiss={handleDismiss}
 			showToast={showToast}

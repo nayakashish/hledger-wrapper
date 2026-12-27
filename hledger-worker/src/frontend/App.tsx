@@ -8,6 +8,7 @@ import type {
 	PendingTxn,
 	DetailContent,
 	BalanceRow,
+	EverydaySummary,
 	Preset,
 } from './types';
 import { formatSyncTime } from './utils/format';
@@ -281,6 +282,15 @@ export default function App() {
 		}
 	}, []);
 
+	const loadEveryday = useCallback(async () => {
+		try {
+			const everyday = await apiGet<EverydaySummary>('/api/envelopes/everyday');
+			setCache(prev => ({ ...prev, everyday }));
+		} catch {
+			// Keeps the cached tiles; the Envelopes header shows no sync state without it.
+		}
+	}, []);
+
 	const loadAll = useCallback(async () => {
 		// With no month, the server returns the journal's reference month, the
 		// same month the span below tells the views to open on.
@@ -302,11 +312,12 @@ export default function App() {
 		});
 
 		await loadEnvelopes();
+		await loadEveryday();
 		await fetchAccounts();
 		await fetchDescriptions();
 		await fetchPresets();
 		await refreshInboxCount();
-	}, [loadEnvelopes, fetchAccounts, fetchDescriptions, fetchPresets, refreshInboxCount]);
+	}, [loadEnvelopes, loadEveryday, fetchAccounts, fetchDescriptions, fetchPresets, refreshInboxCount]);
 
 	const cacheRef = useRef(cache);
 	const envDataRef = useRef(envData);
@@ -386,6 +397,19 @@ export default function App() {
 		await syncNow();
 	}, [syncNow, offerUndo]);
 
+	// Saved straight away (not only on sync), so Settings is right after the app
+	// reopens. Envelopes reload because the change can drop or re-amount pending items.
+	const handleEverydayChange = useCallback((everyday: EverydaySummary) => {
+		const next = { ...cacheRef.current, everyday };
+		setCache(next);
+		try {
+			localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+		} catch {
+			// storage full — ignore
+		}
+		void loadEnvelopes();
+	}, [loadEnvelopes]);
+
 	const handleEnvAction = useCallback(async () => {
 		await loadEnvelopes();
 	}, [loadEnvelopes]);
@@ -441,7 +465,7 @@ export default function App() {
 						onAdd={() => setAddSheetOpen(true)}
 						syncTimestamp={syncTimestamp}
 					/>
-					<SummaryCards balance={cache.balance ?? null} />
+					<SummaryCards everyday={cache.everyday ?? null} />
 					<Nav activeView={activeView} onViewChange={setActiveView} />
 
 					<DashboardView
@@ -466,7 +490,7 @@ export default function App() {
 					/>
 					<EnvelopesView
 						data={envData}
-						balanceData={cache.balance ?? null}
+						everyday={cache.everyday ?? null}
 						isActive={activeView === 'envelopes'}
 						onEnvClick={id => setDetailContent({ kind: 'envelope', envId: id })}
 						onAssignClick={txn => setAssignTxn(txn)}
@@ -518,6 +542,9 @@ export default function App() {
 					onClose={() => setSettingsOpen(false)}
 					onJournalSwitch={handleJournalSwitch}
 					showToast={showToast}
+					accountsList={accountsList}
+					everyday={cache.everyday ?? null}
+					onEverydayChange={handleEverydayChange}
 				/>
 			</JournalSpanProvider>
 		</PrivacyProvider>

@@ -57,6 +57,8 @@ endpoints commit and push as one unit; a failed push rolls the change back (see
 | `POST` | `/envelopes/adjust` | `{envelope, amount, note?, txn_id?}` |
 | `POST` | `/envelopes/create` | `{name, parent?}` |
 | `DELETE` | `/envelopes/{id}` | none |
+| `GET` | `/envelopes/everyday` | none. Everyday accounts, `cash`, `owing`, `used_accounts` |
+| `PUT` | `/envelopes/everyday` | `{account, on}`. Turns one account on or off. `409` if it turns off an account with transactions, or turns on one already in envelopes |
 | `GET` | `/envelopes/reconcile` | none. Explains the gap between envelopes and hledger |
 | `POST` | `/envelopes/reconcile/ack` | `{keys}`. Marks gap items reviewed |
 
@@ -80,7 +82,7 @@ Details: [transaction-inbox.md](transaction-inbox.md).
 | Status | Meaning |
 |--------|---------|
 | `401` | Wrong bearer token |
-| `409` | `/undo` after something else was written |
+| `409` | `/undo` after something else was written, or `PUT /envelopes/everyday` refusing an account change (see [everyday-accounts.md](everyday-accounts.md)) |
 | `422` | `/add` or `/inbox/post` entry fails `hledger check -s`; nothing is committed |
 | `500` | `BEARER_TOKEN` unset, or a journal write failed |
 | `503` | A data file is not configured or missing |

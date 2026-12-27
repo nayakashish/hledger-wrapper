@@ -4,6 +4,14 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
+- feat: **Everyday accounts.** Choose which accounts count as everyday money in
+  Settings, Everyday accounts. The home tiles are now Everyday cash, Cards owing and
+  Everyday net, and the envelope sync checks against everyday accounts only.
+  New accounts start off, so a savings or investment account never shows on
+  the home screen or puts envelopes out of sync. Money moving to or from an
+  account that is off shows in Envelopes: going out, you assign it from an
+  envelope; coming back, it's "Money in" with no income defaults. An account
+  with transactions can't be turned off until the new year.
 - feat: **Saves are checked before they are committed.** The server runs
   `hledger check -s` on the journal before every save from the phone and the
   inbox. An entry that would break the reports (an undeclared account, an

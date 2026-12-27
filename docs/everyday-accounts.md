@@ -595,8 +595,23 @@ If it is left out, the key is missing in the new file, so every `assets` and
 includes every account with an opening balance, investment accounts too, and
 the home tiles and envelope sync include them.
 
-The new year is also the time to turn off an account that has history: remove
-it from the copied list before the new file is first used.
+### Changing the list at the new year
+
+The new year is the time to change an account that has history. The copied
+envelope balances still match the old list, so each change needs one envelope
+adjustment to stay in sync:
+
+| Change | In `everyday_accounts` | Then in the app |
+|---|---|---|
+| Turn an account off | Remove it before the app first opens the new year | Adjust the envelope that held that money **down** by the account's opening balance |
+| Turn an account on | Add it before the app first opens the new year | Adjust an envelope **up** by the account's opening balance, or split it across envelopes |
+
+For example, a loan to a friend of $800 that was everyday in 2026 and is off
+in 2027: remove `assets:loan:<name>` from the copied list, then take $800 out
+of the envelope it sat in. Envelopes then reads "in sync".
+
+The opening entry itself is already marked as seen, so a scan doesn't bring
+it back.
 
 ## 9. Code map
 

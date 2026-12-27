@@ -155,6 +155,9 @@ it too.
 - **Money held for someone** (`liabilities:holding:<name>`) must be on whenever
   the account holding the money is on.
 
+Every case worked through, and where each rule lives in the code:
+[everyday-accounts.md](everyday-accounts.md).
+
 ## Lifecycle
 
 The main loop is scan, then assign. A journal transaction becomes a pending

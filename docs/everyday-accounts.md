@@ -39,14 +39,14 @@ the same amount.
 
 | Place | What it shows | Before | After |
 |---|---|---|---|
-| Home tiles | Everyday cash, Cards owing, Everyday net | Assets, Liabilities, Net Worth, from every account | Everyday accounts only |
+| Home tiles | Cash, Owing, Net | Assets, Liabilities, Net Worth, from every account | Everyday accounts only |
 | Envelopes header | Envelope total and "in sync" or "±$X vs everyday accounts" | Compared with every assets and liabilities account | Compared with everyday accounts |
 | Envelope scan | Which transactions become pending, and for how much | Net change to every assets and liabilities account | Net change to everyday accounts |
 | Reconcile sheet | The transactions behind a gap | Same as the scan | Same as the scan |
 | Reports, Balance | Every account | Unchanged | Unchanged |
 | Dashboard, Year in review | Income and expenses | Unchanged | Unchanged. Transfers between your own accounts were never income or spending |
 
-The third home tile, Everyday net, is cash minus owing. It holds the place
+The third home tile, Net, is cash minus owing. It holds the place
 until a better third metric is chosen.
 
 ## 3. The list
@@ -338,7 +338,7 @@ All cases start from the same everyday accounts:
 | `liabilities:card` | -$600 | On |
 | Envelope total | $4,800 | In sync |
 
-Home: Everyday cash $5,400, Cards owing $600, Everyday net $4,800.
+Home: Cash $5,400, Owing $600, Net $4,800.
 
 Suggested naming: keep investment accounts under one parent, such as
 `assets:invest:tfsa`. Reports then groups them, and because the parent is never
@@ -373,7 +373,7 @@ the home screen.
 ```
 
 - Liquid delta: **-1,000** (savings went down, the TFSA isn't counted).
-- Home: Everyday cash $5,400 → $4,400.
+- Home: Cash $5,400 → $4,400.
 - Envelopes, after a scan: pending outflow "Transfer to TFSA", $1,000, badge
   `expense`, no suggestion. Assign it from Savings, and the total drops to
   $3,800, in sync.
@@ -500,7 +500,7 @@ Usually **off**.
 - Payment: liquid delta **-300**. Assign it from a loan envelope.
 - Interest charged to the loan (`expenses:interest` / the loan): liquid delta
   **0**. The Dashboard shows the interest as an expense.
-- Cards owing doesn't include the loan.
+- Owing doesn't include the loan.
 
 A line of credit you spend from day to day is the exception. Treat it like a
 card and turn it on.

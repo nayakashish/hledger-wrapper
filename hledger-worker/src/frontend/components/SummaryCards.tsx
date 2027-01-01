@@ -16,19 +16,19 @@ export default function SummaryCards({ everyday }: Props) {
 	return (
 		<div className="summary-cards">
 			<div className="summary-card">
-				<div className="card-label">Everyday cash</div>
+				<div className="card-label">Cash</div>
 				<div className="card-value amount-positive">
 					<MaskedAmount value={everyday.cash} />
 				</div>
 			</div>
 			<div className="summary-card">
-				<div className="card-label">Cards owing</div>
+				<div className="card-label">Owing</div>
 				<div className="card-value amount-negative">
 					<MaskedAmount value={everyday.owing} />
 				</div>
 			</div>
 			<div className="summary-card">
-				<div className="card-label">Everyday net</div>
+				<div className="card-label">Net</div>
 				<div className={`card-value ${amountClass(net)}`}>
 					<MaskedAmount value={net} />
 				</div>

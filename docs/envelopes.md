@@ -137,7 +137,7 @@ after closing the gap by hand.
 Envelopes divide everyday money: the accounts you spend from and the cards you
 pay off. Savings, investment and loan accounts can stay out. Choose them in
 Settings, Everyday accounts. The list is `everyday_accounts` in the
-data file, and the home tiles (Everyday cash, Cards owing, Everyday net) use
+data file, and the home tiles (Cash, Owing, Net) use
 it too.
 
 - **Each entry covers itself and its sub-accounts.** `assets:chequing` covers

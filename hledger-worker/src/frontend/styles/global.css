@@ -1567,6 +1567,8 @@ body.has-banner header {
 
 .heatmap-scroll {
   overflow-x: auto;
+  position: relative;
+  padding-left: 2px; /* room for the first month label's overhang */
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -1609,8 +1611,9 @@ body.has-banner header {
   transition: opacity 0.1s, outline 0.1s;
 }
 
-.heatmap-cell[title]:not(.level-empty) { cursor: pointer; }
+.heatmap-cell[title]:not(.level-empty):not(.level-future) { cursor: pointer; }
 .heatmap-cell.level-empty { background: transparent; }
+.heatmap-cell.level-future { background: #f1efeb; }
 .heatmap-cell.level-0 { background: #eae8e3; }
 .heatmap-cell.level-1 { background: #b8dbd9; }
 .heatmap-cell.level-2 { background: #5db8b2; }

@@ -53,12 +53,13 @@ function Heatmap({
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const byDate = new Map(data.map(d => [d.date, d]));
 
-	const last = new Date(end + 'T00:00:00');
-	const days: { date: string; val: number }[] = [];
+	// Draw to the end of the year so early January is not a single column.
+	const last = new Date(`${end.slice(0, 4)}-12-31T00:00:00`);
+	const days: { date: string; val: number; future: boolean }[] = [];
 	for (let d = new Date(start + 'T00:00:00'); d <= last; d.setDate(d.getDate() + 1)) {
 		const ds = localDate(d);
 		const entry = byDate.get(ds);
-		days.push({ date: ds, val: entry ? entry.count : 0 });
+		days.push({ date: ds, val: entry ? entry.count : 0, future: ds > end });
 	}
 
 	const maxVal = Math.max(1, ...days.map(d => d.val));
@@ -80,9 +81,13 @@ function Heatmap({
 		return new Date(first.date + 'T00:00:00').toLocaleDateString('en-CA', { month: 'short' });
 	});
 
+	const endWeek = weeks.findIndex(week => week.some(d => d && d.date === end));
+
 	useEffect(() => {
-		if (scrollRef.current) {
-			scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
+		const el = scrollRef.current;
+		const col = el?.querySelectorAll('.heatmap-col')[endWeek] as HTMLElement | undefined;
+		if (el && col) {
+			el.scrollLeft = Math.max(0, col.offsetLeft + col.offsetWidth - el.clientWidth);
 		}
 	}, []);
 
@@ -108,9 +113,9 @@ function Heatmap({
 							{week.map((day, di) => (
 								<div
 									key={di}
-									className={`heatmap-cell level-${day ? intensity(day.val) : 'empty'}${day && day.date === selectedDay ? ' selected' : ''}`}
-									title={day ? `${day.date}: ${day.val} txn${day.val !== 1 ? 's' : ''}` : ''}
-									onClick={() => day && onDayClick(day.date)}
+									className={`heatmap-cell level-${!day ? 'empty' : day.future ? 'future' : intensity(day.val)}${day && day.date === selectedDay ? ' selected' : ''}`}
+									title={day && !day.future ? `${day.date}: ${day.val} txn${day.val !== 1 ? 's' : ''}` : ''}
+									onClick={() => day && !day.future && onDayClick(day.date)}
 								/>
 							))}
 						</div>

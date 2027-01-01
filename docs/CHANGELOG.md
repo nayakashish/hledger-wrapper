@@ -4,6 +4,13 @@ Notable changes to the project are documented here. I track versions to have a g
 
 ## [Unreleased]
 
+- style: **Shorter home tiles.** The tiles are now Cash, Owing and Net, so
+  each label fits on one line. They still count everyday accounts only.
+- fix: **The heatmap fills the row all year.** It draws the whole current
+  year, with the days still to come as faint cells, and opens scrolled to
+  today. Early in January it no longer shows as a single column, and the
+  first month label is no longer clipped.
+
 ## [1.13] - 2026-12-26
 
 Saves are checked before they're committed, everyday accounts, new accounts from the phone, and Year in review.
